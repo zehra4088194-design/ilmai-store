@@ -4,8 +4,7 @@ import { createSupabaseAdminClient } from "@/lib/supabase/server-admin";
 import { verifyStoreHandoffToken } from "@/lib/auth/handoff";
 import { safeRedirect } from "@/lib/auth/safe-redirect";
 import { logger } from "@/lib/logger";
-import { ShopkeeperService } from "@/services/ShopkeeperService";
-
+import { AccountRoleService } from "@/services/AccountRoleService";
 
 /**
  * GET /auth/handoff — the landing point for ilmai.study's "Store" link
@@ -39,13 +38,6 @@ export async function GET(request: NextRequest) {
 
     let userId = linked?.id as string | undefined;
 
-    // Not linked yet — admin.generateLink's 'magiclink' type both finds an
-    // existing user by email and creates one if none exists, so this single
-    // call covers "returning store user, first time via the bridge" and
-    // "brand-new store account" together. We still verify the id we get
-    // back and fall back to an explicit createUser if generateLink somehow
-    // reports the user as missing (defensive — covers a Supabase version
-    // where 'magiclink' does NOT auto-create).
     let hashedToken: string | undefined;
     let resolvedEmail = payload.email;
 
@@ -62,8 +54,6 @@ export async function GET(request: NextRequest) {
     );
 
     if (link.error || !link.data?.properties?.hashed_token) {
-      // Only path left: the account genuinely doesn't exist and this
-      // Supabase version's 'magiclink' didn't auto-create it.
       const { data: created, error: createError } = await admin.auth.admin.createUser({
         email: payload.email,
         email_confirm: true,
@@ -83,8 +73,6 @@ export async function GET(request: NextRequest) {
 
     if (!userId || !hashedToken) throw new Error("Handoff could not resolve a store account.");
 
-    // Backfill the cross-link + any profile fields the store account is
-    // still missing — never overwrites what the user already set here.
     const profileUpdates: Record<string, unknown> = {};
     if (!linked || !linked.ilmai_study_user_id) profileUpdates.ilmai_study_user_id = payload.sub;
     if (!linked?.full_name && payload.fullName) profileUpdates.full_name = payload.fullName;
@@ -101,13 +89,10 @@ export async function GET(request: NextRequest) {
     });
     if (verifyError) throw verifyError;
 
-    const shopkeeper = userId ? await ShopkeeperService.getForUser(userId) : null;
-    const finalDestination =
-      shopkeeper && (destination === "/" || destination === "/store")
-        ? "/shopkeeper"
-        : destination;
+    const { data: authUser, error: authUserError } = await admin.auth.admin.getUserById(userId);
+    if (authUserError || !authUser.user) throw authUserError ?? new Error("Store account could not be loaded.");
 
-    return safeRedirect(finalDestination);
+    return safeRedirect(await AccountRoleService.destinationFor(authUser.user, destination));
   } catch (error) {
     logger.error("GET /auth/handoff failed", { error: error instanceof Error ? error.message : String(error) });
     return safeRedirect(destination);

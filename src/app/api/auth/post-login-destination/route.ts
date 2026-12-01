@@ -1,22 +1,16 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
-import { ShopkeeperService } from "@/services/ShopkeeperService";
-
-function safeRedirect(value: string | null): string {
-  if (!value || !value.startsWith("/") || value.startsWith("//")) return "/account";
-  return value;
-}
+import { AccountRoleService, safeStorePath } from "@/services/AccountRoleService";
 
 /**
  * Resolve the Store landing page after a successful sign-in.
- *
- * Shopkeeper access is an admin-provisioned capability, not a public Store
- * product or role that anyone can self-select. A provisioned shopkeeper is
- * quietly sent to the dedicated portal; everyone else follows the requested
- * Store destination.
+ * Someone who has not picked buyer or seller is sent to that question.
+ * Shopkeeper access stays an admin-provisioned portal. Sellers with no
+ * deeper destination land in the seller hub, which still has products
+ * plus the counter QR.
  */
 export async function GET(request: NextRequest) {
-  const destination = safeRedirect(request.nextUrl.searchParams.get("redirect"));
+  const destination = safeStorePath(request.nextUrl.searchParams.get("redirect"));
   const supabase = await createSupabaseServerClient();
 
   const {
@@ -27,10 +21,6 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ destination }, { status: 401 });
   }
 
-  const shopkeeper = await ShopkeeperService.getForUser(user.id);
-  if (shopkeeper) {
-    return NextResponse.json({ destination: "/shopkeeper" });
-  }
-
-  return NextResponse.json({ destination });
+  const resolved = await AccountRoleService.destinationFor(user, destination);
+  return NextResponse.json({ destination: resolved });
 }

@@ -1,16 +1,19 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { ChevronRight, Package } from "lucide-react";
+import { ChevronRight, Package, QrCode } from "lucide-react";
 import { requireUser } from "@/lib/auth/admin";
 import { AuthenticationError } from "@/lib/errors";
 import { OrderService } from "@/services/OrderService";
 import { WishlistService } from "@/services/WishlistService";
 import { CustomerService } from "@/services/CustomerService";
 import { ReferralService } from "@/services/ReferralService";
+import { AccountRoleService } from "@/services/AccountRoleService";
+import { ShopkeeperService } from "@/services/ShopkeeperService";
 import { WishlistSection } from "@/components/account/WishlistSection";
 import { AddressBook } from "@/components/account/AddressBook";
 import { ReferralCard } from "@/components/account/ReferralCard";
 import { AccountPrivacyActions } from "@/components/account/AccountPrivacyActions";
+import { createSupabaseServerClient } from "@/lib/supabase/server";
 import type { Order } from "@/types/domain";
 import { formatMoney } from "@/lib/pricing";
 
@@ -37,6 +40,14 @@ export default async function AccountPage() {
     throw err;
   }
 
+  const supabase = await createSupabaseServerClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  const role = user ? await AccountRoleService.resolve(user) : null;
+  const shopkeeper = user ? await ShopkeeperService.getForUser(user.id) : null;
+  if (!role && !shopkeeper) redirect("/choose-account?redirect=%2Faccount");
+
   const [orders, wishlistProducts, addresses, referralCode, referralConversions] = await Promise.all([
     OrderService.listForUser(userId),
     WishlistService.list(userId),
@@ -57,6 +68,12 @@ export default async function AccountPage() {
             <h1 className="display-font mt-2 text-4xl leading-tight sm:text-5xl">Your orders.</h1>
             {email && <p className="mt-2 text-sm text-[#64748B]">Signed in as {email}</p>}
           </div>
+          {role === "seller" && (
+            <div className="flex flex-wrap gap-2">
+              <Link href="/seller" className="rounded-full border bg-white px-4 py-2 text-sm font-bold">Seller hub</Link>
+              <Link href="/seller/receive" className="inline-flex items-center gap-2 rounded-full bg-[#0B1D3A] px-4 py-2 text-sm font-bold text-white"><QrCode size={14} /> Receive payment</Link>
+            </div>
+          )}
         </div>
 
         {orders.length === 0 ? (
