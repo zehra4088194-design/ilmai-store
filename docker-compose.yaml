@@ -31,6 +31,12 @@ services:
       - "traefik.http.routers.ilmai-store-web-https.service=ilmai-store-web"
       - "traefik.http.services.ilmai-store-web.loadbalancer.server.port=3000"
     environment:
+      COD_ENABLED: "${COD_ENABLED:-false}"
+      FLASHIP_ENABLED: "${FLASHIP_ENABLED:-false}"
+      FLASHIP_API_KEY: "${FLASHIP_API_KEY:-}"
+      FLASHIP_PICKUP_ID: "${FLASHIP_PICKUP_ID:-}"
+      FLASHIP_COMPANY: "${FLASHIP_COMPANY:-}"
+      FLASHIP_SERVICE: "${FLASHIP_SERVICE:-overnight}"
       NODE_ENV: production
       PORT: 3000
       HOSTNAME: 0.0.0.0

@@ -86,7 +86,7 @@ export function ProductDetail({ product, isWishlisted = false, isLoggedIn = fals
   ], [digital, product.productType]);
 
   return (
-    <div className="grid grid-cols-1 gap-9 lg:grid-cols-[1fr_1.05fr] lg:items-start">
+    <div className="grid grid-cols-1 gap-7 lg:grid-cols-[1.1fr_1fr] lg:items-start lg:gap-12 lg:[&>div:first-child]:sticky lg:[&>div:first-child]:top-44">
       <div>
         <div
           className="relative aspect-square touch-pan-y overflow-hidden rounded-2xl border border-[var(--border)] bg-gradient-to-br from-[var(--brand-primary)] via-[#5b21b6] to-[var(--chrome-strong)]"

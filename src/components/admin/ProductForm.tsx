@@ -79,6 +79,7 @@ export function ProductForm(props: Props) {
   const [compareAtRupees, setCompareAtRupees] = useState(
     initial?.compareAtPrice ? (initial.compareAtPrice.amountMinor / 100).toString() : "",
   );
+  const [local, setLocal] = useState(initial?.fulfillmentMode === "local");
   const [freeDelivery, setFreeDelivery] = useState((initial?.deliveryFee?.amountMinor ?? 0) === 0);
   const [deliveryFeeRupees, setDeliveryFeeRupees] = useState(
     initial?.deliveryFee?.amountMinor ? (initial.deliveryFee.amountMinor / 100).toString() : "",
@@ -119,6 +120,7 @@ export function ProductForm(props: Props) {
         title,
         description: description || undefined,
         productType,
+        ...(role === "admin" ? {fulfillmentMode: isPhysical && local ? "local" : "third_party"} : {}),
         status,
         basePriceMinor: Math.round(Number(priceRupees) * 100),
         currency,
@@ -319,6 +321,20 @@ export function ProductForm(props: Props) {
                 className="mt-2 w-full rounded-xl border px-4 py-3 font-normal outline-none focus:border-[#0F766E]"
               />
             </label>
+          )}
+          {role === "admin" && isPhysical && (
+            <fieldset className="rounded-2xl border bg-slate-50 p-4 sm:col-span-2">
+              <legend className="px-2 text-sm font-bold">Who ships this product?</legend>
+              <div className="grid gap-3 sm:grid-cols-2">
+                {([false,true] as const).map(self => (
+                  <label key={String(self)} className={`cursor-pointer rounded-xl border p-4 text-sm ${local === self ? "border-blue-600 bg-blue-50" : "bg-white"}`}>
+                    <input type="radio" name="dispatchMode" checked={local === self} onChange={()=>setLocal(self)} className="mr-2 accent-blue-700"/>
+                    <strong>{self ? "Local · I ship it" : "Third-party · Direct"}</strong>
+                    <Hint>{self ? "Shop se khud parcel bhejein. Courier booking sirf aap ke confirm karne par hogi." : "Company direct deliver karegi. Koi booking API call nahi hogi."}</Hint>
+                  </label>
+                ))}
+              </div>
+            </fieldset>
           )}
           {isPhysical && (
             <div className="text-sm font-bold sm:col-span-2">

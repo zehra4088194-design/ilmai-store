@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import "server-only";
+import { canCollect, pakistaniMobile } from "@/lib/cod";
 import { randomInt } from "node:crypto";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { createSupabaseAdminClient } from "@/lib/supabase/server-admin";
@@ -9,7 +10,7 @@ import { PromotionService } from "./PromotionService";
 import { InventoryService } from "./InventoryService";
 import { OrderAccessService } from "./OrderAccessService";
 import { EmailService } from "./EmailService";
-import { cardProcessingFeeMinor, computeShippingMinor, STUDY_BASKET_MIN_ITEMS, studyBasketDiscountMinor, studyBasketItemCount } from "@/lib/pricing";
+import { cardProcessingFeeMinor, computeShippingMinor, studyBasketDiscountMinor } from "@/lib/pricing";
 import { getPlatformSettings } from "@/lib/platform-settings/server";
 import { SHOPKEEPER_QR_PRODUCT_SLUG } from "@/constants/shopkeeper";
 import type { Order } from "@/types/domain";
@@ -28,7 +29,7 @@ function mapOrder(row: Raw): Order {
   const latestPayment = (row.payments ?? []).slice().sort((a: Raw, b: Raw) => (a.created_at < b.created_at ? 1 : -1))[0];
   const metadata = (row.metadata ?? {}) as { card_processing_fee_minor?: unknown };
   const cardProcessingFeeMinorValue = typeof metadata.card_processing_fee_minor === "number" ? metadata.card_processing_fee_minor : 0;
-  return { id: row.id, orderNumber: row.order_number, userId: row.user_id ?? undefined, status: row.status, paymentStatus: row.payment_status, fulfillmentStatus: row.fulfillment_status, items: (row.order_items ?? []).map((i: Raw) => ({ id: i.id, productId: i.product_id ?? undefined, variantId: i.variant_id ?? undefined, productName: i.product_name_snapshot, variantName: i.variant_name_snapshot ?? undefined, productType: i.product_type_snapshot, sku: i.sku_snapshot ?? undefined, unitPrice: money(i.unit_price_snapshot_minor, currency), quantity: i.quantity, lineTotal: money(i.line_total_minor, currency), providerPriceId: i.provider_price_id ?? undefined })), subtotal: money(row.subtotal_minor, currency), discount: money(row.discount_minor, currency), shipping: money(row.shipping_minor, currency), tax: money(row.tax_minor, currency), total: money(row.total_minor, currency), couponCode: row.coupon_code ?? undefined, customerEmail: row.customer_email, customerPhone: row.customer_phone ?? undefined, shippingAddress: mapAddress(address("shipping")), billingAddress: mapAddress(address("billing")), createdAt: row.created_at, checkoutProviderId: row.checkout_provider_id ?? undefined, checkoutUrl: row.checkout_url ?? undefined, shippingCarrier: row.shipping_carrier ?? undefined, trackingNumber: row.tracking_number ?? undefined, shippedAt: row.shipped_at ?? undefined, deliveredAt: row.delivered_at ?? undefined, paymentProvider: latestPayment?.provider, cardProcessingFeeMinor: cardProcessingFeeMinorValue };
+  return { id: row.id, orderNumber: row.order_number, userId: row.user_id ?? undefined, status: row.status, paymentStatus: row.payment_status, fulfillmentStatus: row.fulfillment_status, items: (row.order_items ?? []).map((i: Raw) => ({ id: i.id, productId: i.product_id ?? undefined, variantId: i.variant_id ?? undefined, productName: i.product_name_snapshot, variantName: i.variant_name_snapshot ?? undefined, productType: i.product_type_snapshot, sku: i.sku_snapshot ?? undefined, unitPrice: money(i.unit_price_snapshot_minor, currency), quantity: i.quantity, lineTotal: money(i.line_total_minor, currency), providerPriceId: i.provider_price_id ?? undefined })), subtotal: money(row.subtotal_minor, currency), discount: money(row.discount_minor, currency), shipping: money(row.shipping_minor, currency), tax: money(row.tax_minor, currency), total: money(row.total_minor, currency), couponCode: row.coupon_code ?? undefined, customerEmail: row.customer_email, customerPhone: row.customer_phone ?? undefined, shippingAddress: mapAddress(address("shipping")), billingAddress: mapAddress(address("billing")), createdAt: row.created_at, checkoutProviderId: row.checkout_provider_id ?? undefined, checkoutUrl: row.checkout_url ?? undefined, shippingCarrier: row.shipping_carrier ?? undefined, trackingNumber: row.tracking_number ?? undefined, shippedAt: row.shipped_at ?? undefined, deliveredAt: row.delivered_at ?? undefined, localVariants: row.metadata?.local_variants ?? [], parcels: row.metadata?.parcels ?? {}, bookingPending: Boolean(row.metadata?.booking), paymentProvider: row.metadata?.payment_method === "cod" ? "cod" : latestPayment?.provider, cardProcessingFeeMinor: cardProcessingFeeMinorValue };
 }
 
 async function currentUserId() { const { data: { user } } = await (await createSupabaseServerClient()).auth.getUser(); return user?.id; }
@@ -85,12 +86,21 @@ export const OrderService = {
     if (error) throw new Error(error.message);
     return (data ?? []).map(mapOrder);
   },
-  async createFromCart(input: z.infer<typeof checkoutSchema>, options: { adReferral?: string; idempotencyKey?: string; paymentMethod?: "jazzcash" | "safepay" } = {}): Promise<Order> {
+  async createFromCart(input: z.infer<typeof checkoutSchema>, options: { adReferral?: string; idempotencyKey?: string; paymentMethod?: "jazzcash" | "safepay" | "cod" } = {}): Promise<Order> {
     const db = createSupabaseAdminClient();
+    const cod = options.paymentMethod === "cod";
+    if (cod && process.env.COD_ENABLED !== "true") throw new ValidationError("COD is unavailable.");
     if (options.idempotencyKey) {
       const { data: existing } = await db.from("orders").select(select).eq("checkout_idempotency_key", options.idempotencyKey).maybeSingle();
       if (existing) {
         const order = mapOrder(existing);
+        if ((order.paymentProvider === "cod") !== cod) throw new ValidationError("Use a new checkout session.");
+        if (cod) {
+          if (existing.metadata?.cart_id !== input.cartId || existing.customer_email !== input.customerEmail || existing.status === "cancelled")
+            throw new ValidationError("Reload your cart before trying again.");
+          if (!order.userId && (await CartService.getCurrentCart())?.id === input.cartId) order.guestAccessToken = await OrderAccessService.issue(order.id);
+          return order;
+        }
         if (!order.userId) order.guestAccessToken = await OrderAccessService.issue(order.id);
         return order;
       }
@@ -106,13 +116,15 @@ export const OrderService = {
       if (cart.items.length !== 1 || shopkeeperItems[0]?.quantity !== 1) {
         throw new ValidationError("The Shopkeeper Dynamic JazzCash QR service must be purchased separately from other Store items.");
       }
-    } else {
-      const itemCount = studyBasketItemCount(cart.items);
-      if (itemCount < STUDY_BASKET_MIN_ITEMS) {
-        throw new ValidationError(`Add at least ${STUDY_BASKET_MIN_ITEMS} items to your study basket before checkout. Your basket currently has ${itemCount}.`);
-      }
     }
     const paymentMethod = options.paymentMethod ?? "jazzcash";
+    if (cod) {
+      const address = input.shippingAddress;
+      if (cart.id !== input.cartId || !canCollect(cart.subtotal.currency, cart.items) || address?.country !== "PK" ||
+          !pakistaniMobile(address.phone) || !address.line1.trim() || !address.city.trim() || !address.fullName.trim())
+        throw new ValidationError("Use a Pakistani delivery address and mobile number for physical items only.");
+      if (input.couponCode) throw new ValidationError("Remove the coupon or use prepaid checkout.");
+    }
     const settings = paymentMethod === "safepay" ? await getPlatformSettings() : null;
     const cardFeeMinor = paymentMethod === "safepay" ? cardProcessingFeeMinor(cart.subtotal.currency, settings?.exchangeRate.usdToPkr ?? 0) : 0;
     const basketDiscount = studyBasketDiscountMinor(cart.items, cart.subtotal.amountMinor);
@@ -125,8 +137,9 @@ export const OrderService = {
     // copy of the same "single highest, never summed" math (see computeShippingMinor's comment).
     const shipping = computeShippingMinor(cart.items, input.shippingAddress?.city);
     const totalMinor = Math.max(0, cart.subtotal.amountMinor - discount + shipping + cardFeeMinor);
+    if (cod && totalMinor <= 0) throw new ValidationError("COD requires a positive total.");
     const orderNumber = `IL-${new Date().getFullYear()}-${randomInt(100000, 999999)}`;
-    const { data: row, error } = await db.from("orders").insert({ order_number: orderNumber, user_id: userId ?? null, status: "pending", payment_status: "pending", fulfillment_status: "unfulfilled", subtotal_minor: cart.subtotal.amountMinor, discount_minor: discount, shipping_minor: shipping, tax_minor: 0, total_minor: totalMinor, currency: cart.subtotal.currency, coupon_code: input.couponCode?.toUpperCase() ?? null, customer_email: input.customerEmail, customer_phone: input.customerPhone ?? null, customer_note: input.customerNote, checkout_idempotency_key: options.idempotencyKey ?? null, metadata: { ...(options.adReferral ? { ad_referral: options.adReferral } : {}), ...(cardFeeMinor > 0 ? { card_processing_fee_minor: cardFeeMinor } : {}) } }).select("id").single();
+    const { data: row, error } = await db.from("orders").insert({ order_number: orderNumber, user_id: userId ?? null, status: "pending", payment_status: "pending", fulfillment_status: "unfulfilled", subtotal_minor: cart.subtotal.amountMinor, discount_minor: discount, shipping_minor: shipping, tax_minor: 0, total_minor: totalMinor, currency: cart.subtotal.currency, coupon_code: input.couponCode?.toUpperCase() ?? null, customer_email: input.customerEmail, customer_phone: input.customerPhone ?? null, customer_note: input.customerNote, checkout_idempotency_key: options.idempotencyKey ?? null, metadata: { local_variants: cart.items.filter(i=>i.localDispatch && ["book","physical"].includes(i.productType)).map(i=>i.variantId), ...(cod ? { payment_method: "cod", cart_id: cart.id } : {}), ...(options.adReferral ? { ad_referral: options.adReferral } : {}), ...(cardFeeMinor > 0 ? { card_processing_fee_minor: cardFeeMinor } : {}) } }).select("id").single();
     if (error || !row) throw new Error(error?.message ?? "Order could not be created.");
     try {
       const source = cart.items.map((item) => ({ order_id: row.id, product_id: item.productId, variant_id: item.variantId, product_name_snapshot: item.productTitle, variant_name_snapshot: item.variantName, product_type_snapshot: item.productType, sku_snapshot: null, provider_price_id: item.providerPriceId ?? null, unit_price_snapshot_minor: item.unitPrice.amountMinor, quantity: item.quantity, line_total_minor: item.unitPrice.amountMinor * item.quantity }));
@@ -139,9 +152,11 @@ export const OrderService = {
       if (readError || !full) throw new Error(readError?.message ?? "Order could not be loaded.");
       const order = mapOrder(full);
       if (!userId) order.guestAccessToken = await OrderAccessService.issue(row.id);
+      if (cod) await InventoryService.commitForOrder(row.id);
       await CartService.clear(cart.id);
       return order;
     } catch (cause) {
+      if (cod) await InventoryService.refundForOrder(row.id);
       await InventoryService.releaseForOrder(row.id).catch(() => undefined);
       await PromotionService.releaseCouponForOrder(row.id).catch(() => undefined);
       await db.from("orders").delete().eq("id", row.id);
@@ -215,11 +230,11 @@ export const OrderService = {
   },
   async updateFulfillment(orderId: string, input: z.infer<typeof fulfillmentUpdateSchema>): Promise<Order> {
     const db = createSupabaseAdminClient();
-    const { data: current, error: readError } = await db.from("orders").select("payment_status, shipped_at, delivered_at, customer_email, order_number").eq("id", orderId).single();
+    const { data: current, error: readError } = await db.from("orders").select("payment_status, shipped_at, delivered_at, shipping_carrier, tracking_number, customer_email, order_number").eq("id", orderId).single();
     if (readError || !current) throw new NotFoundError("Order not found.");
     if (current.payment_status !== "paid") throw new ValidationError("Only paid orders can be fulfilled.");
     const now = new Date().toISOString();
-    const { data, error } = await db.from("orders").update({ fulfillment_status: input.fulfillmentStatus, status: input.fulfillmentStatus === "fulfilled" ? "fulfilled" : "processing", shipping_carrier: input.shippingCarrier ?? null, tracking_number: input.trackingNumber ?? null, shipped_at: input.fulfillmentStatus !== "unfulfilled" ? now : null, delivered_at: input.delivered ? now : null }).eq("id", orderId).select(select).single();
+    const { data, error } = await db.from("orders").update({ fulfillment_status: input.fulfillmentStatus, status: input.fulfillmentStatus === "fulfilled" ? "fulfilled" : "processing", shipping_carrier: input.shippingCarrier ?? current.shipping_carrier, tracking_number: input.trackingNumber ?? current.tracking_number, shipped_at: input.fulfillmentStatus !== "unfulfilled" ? current.shipped_at ?? now : null, delivered_at: input.delivered ? now : null }).eq("id", orderId).select(select).single();
     if (error || !data) throw new Error(error?.message ?? "Fulfillment could not be updated.");
     // Fire the customer email only on the actual shipped/delivered
     // transition, not on every fulfillment PATCH (e.g. editing the
@@ -240,9 +255,16 @@ export const OrderService = {
     // A paid order that genuinely needs cancelling goes through
     // ReturnRequestService -> OrderCompletionService.markRefunded instead,
     // which releases inventory/coupon correctly and records the refund.
-    const { data: current } = await createSupabaseAdminClient().from("orders").select("payment_status").eq("id", orderId).maybeSingle();
+    const { data: current } = await createSupabaseAdminClient().from("orders").select("payment_status,metadata").eq("id", orderId).maybeSingle();
     if (!current) throw new NotFoundError("Order not found.");
     if (current.payment_status === "paid") throw new ValidationError("This order is already paid — cancel it via a refund (return request) instead of a bare status change.");
+    if (current.metadata?.payment_method === "cod") {
+      const { data, error } = await createSupabaseAdminClient().from("orders").update({status:"cancelled"})
+        .eq("id",orderId).eq("payment_status","pending").in("status",["pending","cancelled"]).is("shipped_at",null).select(select).maybeSingle();
+      if (error || !data) throw new ValidationError("This order is already being dispatched.");
+      await InventoryService.refundForOrder(orderId);
+      return mapOrder(data);
+    }
     await InventoryService.releaseForOrder(orderId);
     await PromotionService.releaseCouponForOrder(orderId);
     const { data, error } = await createSupabaseAdminClient().from("orders").update({ status: "cancelled" }).eq("id", orderId).in("status", ["pending", "processing"]).select(select).single();

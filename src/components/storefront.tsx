@@ -275,6 +275,8 @@ export function Storefront({
   const [activeCategory, setActiveCategory] = useState<string | null>(null);
   const appsMode = pagination?.productType === "app";
   const hero = banners?.[0];
+  const picks = Array.from(new Map([...featured, ...products].map(p => [p.id,p])).values())
+    .filter(p => primaryImage(p)?.url).slice(0,3);
   const wishlistSet = useMemo(() => new Set(wishlistProductIds), [wishlistProductIds]);
 
   // The slider filters across every product regardless of currency, so it
@@ -384,48 +386,21 @@ export function Storefront({
 
       {!catalogMode && (
         <>
-          {/* Hero */}
-          <section className="store-container pt-6 sm:pt-8">
-            <div className="hero-panel overflow-hidden rounded-[26px]">
-              <div className="grid lg:grid-cols-[1.1fr_.9fr]">
-                <div className="relative z-10 flex flex-col justify-center px-6 py-12 sm:px-10 lg:px-14 lg:py-16">
-                  <span className="eyebrow"><Sparkles size={13} /> The IlmAI collection · 2026</span>
-                  <h1 className="mt-5 max-w-lg text-[clamp(2.1rem,4.6vw,3.7rem)] font-bold leading-[1.03] tracking-[-.02em] text-[var(--foreground)]">
-                    Everything a <span className="hero-accent">Smart Student</span> Needs.
-                  </h1>
-                  <p className="mt-6 max-w-md text-[15px] leading-7 text-[var(--muted)]">
-                    {PHYSICAL_GOODS_ENABLED
-                      ? "Premium study resources, AI tools, books and digital products to help you learn, create and excel."
-                      : "Premium study resources, AI tools and digital products to help you learn, create and excel."}
-                  </p>
-                  <div className="mt-8 flex flex-wrap gap-3">
-                    <Link href="/store" className="gold-btn min-h-12 px-6">Explore Products <ArrowRight size={16} /></Link>
-                    <a href="#collections" className="secondary-cta">View Bundles</a>
-                  </div>
-                </div>
-
-                <div className="relative min-h-[280px] overflow-hidden bg-gradient-to-br from-[var(--navy)] via-[#302758] to-[var(--chrome-strong)] lg:min-h-full">
-                  <div className="hero-orb orb-a" />
-                  <div className="hero-orb orb-b" />
-                  <div className="absolute inset-0 flex items-center justify-center p-8">
-                    <div className="relative grid h-full w-full max-w-sm place-items-center">
-                      <div className="animate-float grid h-36 w-36 place-items-center rounded-[32px] bg-[var(--brand-primary)] shadow-[0_25px_60px_rgba(124,58,237,.26)] sm:h-48 sm:w-48">
-                        <BookOpen size={72} className="text-white" strokeWidth={1.3} />
-                      </div>
-                      <div className="absolute -left-2 top-6 flex flex-col gap-2 sm:left-2">
-                        {["Mathematics", "Physics", "Chemistry"].map((s, i) => (
-                          <div key={s} className="rounded-xl bg-white/92 px-3 py-2 text-[11px] font-bold text-[var(--foreground)] shadow-lg" style={{ transform: `translateX(${i * 6}px)` }}>{s}</div>
-                        ))}
-                      </div>
-                      <div className="absolute -right-1 bottom-4 rounded-2xl bg-white/92 px-4 py-3 text-center shadow-lg sm:right-3">
-                        <div className="text-[10px] font-bold uppercase tracking-[.1em] text-[var(--brand-primary)]">Smart Learning</div>
-                        <div className="mt-1 text-lg font-bold text-[var(--foreground)]">IlmAI</div>
-                      </div>
-                    </div>
-                  </div>
-                  {hero?.title && <div className="absolute bottom-5 left-5 right-5 rounded-2xl border border-white/20 bg-black/30 p-4 text-sm font-bold text-white backdrop-blur">{hero.title}</div>}
+          <section className="store-container pt-5 sm:pt-8">
+            <div className="market-hero">
+              <div className="market-intro">
+                <h1>Ready for class.<br/><span>And after.</span></h1>
+                <p>{hero?.title || "Find your course notes, pick a new read or upgrade your desk."}</p>
+                <div className="flex flex-wrap items-center gap-5">
+                  <Link href="/store" className="gold-btn min-h-12 px-6">Shop all <ArrowRight size={17}/></Link>
+                  <Link href="/store/ilm-ai-notes" className="font-semibold text-white underline underline-offset-4">Study notes</Link>
                 </div>
               </div>
+              {picks.length > 0 ? <div className="market-shelf">
+                {picks.map((product,i)=><Link className="market-pick" key={product.id} href={`/store/${product.slug}`} aria-label={product.title}>
+                  <Image priority={i===0} src={primaryImage(product)!.url} alt={product.title} fill sizes="(max-width:760px) 34vw, 18vw" className="object-contain"/>
+                </Link>)}
+              </div> : <BookOpen className="m-auto text-blue-300" size={130} aria-hidden/>}
             </div>
           </section>
 
@@ -435,10 +410,10 @@ export function Storefront({
           {/* Trust / benefit strip */}
           <Reveal className="store-container mt-8 grid grid-cols-2 gap-3 sm:grid-cols-4">
             {[
-              [Sparkles, "Premium Quality", "Verified content", "chip-lavender"],
-              [ShieldCheck, "Secure Payments", "100% secure checkout", "chip-blue"],
-              [Truck, "Instant Access", "Download & use", "chip-mint"],
-              [Headphones, "Student Friendly", "Made for you", "chip-peach"],
+              [Sparkles, "Study notes", "Browse by subject", "chip-lavender"],
+              [ShieldCheck, "Payment options", "At checkout", "chip-blue"],
+              [Truck, "Delivery", "See cost at checkout", "chip-mint"],
+              [Headphones, "Order support", "Help with purchases", "chip-peach"],
             ].map(([Icon, title, body, chip]) => {
               const IconComp = Icon as typeof BookOpen;
               return (
@@ -457,16 +432,16 @@ export function Storefront({
           <section className="store-container mt-6 grid gap-4 lg:grid-cols-3">
             {PHYSICAL_GOODS_ENABLED ? (
               <div className="promo-card text-[var(--foreground)]" style={{ background: "linear-gradient(135deg,#FFF3E8,#FFE4CC)" }}>
-                <span className="badge badge-sale">Special offer</span>
-                <h3 className="mt-4 text-xl font-bold leading-tight sm:text-2xl">Up to 30% off<br />on selected books</h3>
-                <p className="mt-2 text-xs text-[#9a5b26]">On selected books &amp; study materials</p>
+                <span className="badge badge-sale">Study collection</span>
+                <h3 className="mt-4 text-xl font-bold leading-tight sm:text-2xl">Explore the<br />bookshelf</h3>
+                <p className="mt-2 text-xs text-[#9a5b26]">Browse books and printed study materials</p>
                 <Link href="/store?category=books" className="mt-5 inline-flex items-center gap-1.5 text-xs font-bold text-[var(--foreground)]">Shop now <ArrowRight size={13} /></Link>
                 <Package size={90} className="pointer-events-none absolute -bottom-4 -right-4 text-[var(--foreground)]/8" />
               </div>
             ) : (
               <div className="promo-card text-[var(--foreground)]" style={{ background: "linear-gradient(135deg,#FFF3E8,#FFE4CC)" }}>
-                <span className="badge badge-sale">Special offer</span>
-                <h3 className="mt-4 text-xl font-bold leading-tight sm:text-2xl">Up to 30% off<br />on selected notes</h3>
+                <span className="badge badge-sale">Study collection</span>
+                <h3 className="mt-4 text-xl font-bold leading-tight sm:text-2xl">Explore<br />study notes</h3>
                 <p className="mt-2 text-xs text-[#9a5b26]">On selected notes &amp; study materials</p>
                 <Link href="/store?category=notes" className="mt-5 inline-flex items-center gap-1.5 text-xs font-bold text-[var(--foreground)]">Shop now <ArrowRight size={13} /></Link>
                 <Package size={90} className="pointer-events-none absolute -bottom-4 -right-4 text-[var(--foreground)]/8" />

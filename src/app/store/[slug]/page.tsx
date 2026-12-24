@@ -102,16 +102,16 @@ export default async function ProductPage({ params }: { params: Params }) {
       <StoreHeader />
       <div className="store-container py-8 sm:py-12">
         <div className="flex items-center justify-between gap-4">
-          <Link href="/store" className="section-link">← Back to the shelf</Link>
+          <Link href="/store" className="section-link">← All products</Link>
           <span className="hidden rounded-full border border-[var(--border)] bg-[var(--surface-strong)] px-3 py-2 text-[10px] font-black uppercase tracking-[.16em] text-[var(--muted)] sm:inline-flex">
-            IlmAI original
+            {product.productType.replaceAll("_"," ")}
           </span>
         </div>
-        <div className="mt-8 rounded-[32px] border border-[var(--border)] bg-[var(--surface-strong)] p-5 shadow-[0_20px_60px_rgba(52,38,84,.10)] sm:p-8">
+        <div className="mt-8 rounded-[22px] border border-[var(--border)] bg-[var(--surface-strong)] p-5 shadow-sm sm:p-8">
           <ProductDetail product={product} isWishlisted={wishlistProductIds.has(product.id)} isLoggedIn={Boolean(user)} />
         </div>
         {related.length > 0 && <RelatedProducts products={related} />}
-        <div className="mt-8 rounded-[32px] border border-[var(--border)] bg-[var(--surface-strong)] p-6 sm:p-8">
+        <div className="mt-8 rounded-[22px] border border-[var(--border)] bg-[var(--surface-strong)] p-6 sm:p-8">
           <ProductReviews productId={product.id} productSlug={product.slug} reviews={reviews} isLoggedIn={Boolean(user)} hasPurchased={hasPurchased} freeProduct={product.productType === "app"} />
         </div>
       </div>
