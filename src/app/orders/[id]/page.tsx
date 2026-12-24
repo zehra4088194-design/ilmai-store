@@ -60,7 +60,7 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ id
   const entitlements = order.paymentStatus === "paid" ? await OrderService.getEntitlementsForOrder(order.id, userId) : [];
   const entitlementByItem = new Map(entitlements.map((e) => [e.orderItemId, e.entitlementId]));
   const returnRequest = order.paymentStatus === "paid" ? await ReturnRequestService.getForOrder(order.id) : null;
-  const canCancel = order.paymentStatus === "pending" && ["pending", "processing"].includes(order.status);
+  const canCancel = (order.paymentProvider !== "cod" || order.status === "pending") && order.paymentStatus === "pending" && ["pending", "processing"].includes(order.status);
   const canRequestReturn = order.paymentStatus === "paid" && !returnRequest;
 
   return (
@@ -120,7 +120,7 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ id
             <div className="rounded-2xl border bg-white p-5">
               <p className="text-xs font-bold uppercase tracking-widest text-[#0F766E]">Status</p>
               <div className="mt-3 grid gap-2 text-sm">
-                <div className="flex justify-between"><span className="text-[#64748B]">Payment</span><span className="font-semibold text-[#0B1D3A]">{order.paymentStatus}</span></div>
+                <div className="flex justify-between"><span className="text-[#64748B]">Payment</span><span className="font-semibold text-[#0B1D3A]">{order.paymentProvider === "cod" ? "Cash on delivery · " : ""}{order.paymentStatus}</span></div>
                 <div className="flex justify-between"><span className="text-[#64748B]">Fulfillment</span><span className="font-semibold text-[#0B1D3A]">{order.fulfillmentStatus}</span></div>
                 {order.trackingNumber && <div className="flex justify-between"><span className="text-[#64748B]">Tracking</span><span className="font-semibold text-[#0B1D3A]">{order.trackingNumber}</span></div>}
               </div>

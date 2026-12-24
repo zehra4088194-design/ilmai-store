@@ -98,7 +98,7 @@ export function CartLineItems({ cart: initialCart }: { cart: Cart }) {
         <div className="mt-4 rounded-2xl bg-[var(--gray)] p-4">
           <p className="flex items-center gap-2 text-sm font-black text-[var(--foreground)]"><Gift size={16} className="text-[var(--brand-primary)]" /> Get 10% off your basket</p>
           {remaining > 0 ? (
-            <p className="mt-2 text-xs leading-5 text-[var(--muted)]">Add {remaining} more {remaining === 1 ? "item" : "items"} to unlock your discount. Your basket has {itemCount} of {STUDY_BASKET_MIN_ITEMS} required.</p>
+            <p className="mt-2 text-xs leading-5 text-[var(--muted)]">Add {remaining} more {remaining === 1 ? "item" : "items"} to unlock your discount. You can also check out now.</p>
           ) : (
             <p className="mt-2 text-xs font-bold text-[#15803d]">Your {STUDY_BASKET_DISCOUNT_PERCENT}% study basket discount is unlocked.</p>
           )}
@@ -112,11 +112,7 @@ export function CartLineItems({ cart: initialCart }: { cart: Cart }) {
           <span className="text-sm font-black text-[var(--foreground)]">Total</span>
           <span className="text-2xl font-black text-[var(--foreground)]">{hasNotes ? money({ amountMinor: discountedSubtotal, currency: cart.subtotal.currency }) : money({ amountMinor: total, currency: cart.subtotal.currency })}</span>
         </div>
-        {remaining === 0 ? (
           <Link href="/checkout" className="gold-btn mt-6 flex min-h-[52px] w-full">Proceed to Checkout <ArrowRight size={15} /></Link>
-        ) : (
-          <p className="mt-6 rounded-xl border border-[#D4AF37]/40 bg-[#FFFBEB] px-4 py-3 text-center text-sm font-bold text-[#854D0E]">Add {remaining} more {remaining === 1 ? "item" : "items"} before checkout</p>
-        )}
         <Link href="/store" className="mt-3 flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-[var(--line)] text-sm font-bold text-[var(--foreground)] hover:bg-[var(--gray)]"><ArrowLeft size={14} /> Continue Shopping</Link>
         <div className="mt-5 grid grid-cols-2 gap-2">
           <div className="detail-trust"><ShieldCheck size={14} /><span>Secure checkout</span></div>

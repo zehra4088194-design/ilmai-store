@@ -1,3 +1,4 @@
+import { PHYSICAL_GOODS_ENABLED } from "@/constants/product";
 import { ProductService } from "@/services/ProductService";
 import { PromotionService } from "@/services/PromotionService";
 import { CategoryService } from "@/services/CategoryService";
@@ -10,8 +11,8 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
 export const dynamic = "force-dynamic";
 
 export const metadata = {
-  title: "Study Notes, Courses & Test Series | IlmAI Store",
-  description: "Browse educational notes, courses, test series and digital study products from the official IlmAI Store.",
+  title: "Books, Notes, Accessories & Software | IlmAI Store",
+  description: "Browse books, course notes, physical goods and apps from the official IlmAI Store.",
   alternates: { canonical: "/store" },
 };
 
@@ -26,7 +27,7 @@ export default async function StorePage({ searchParams }: { searchParams: Search
   // Previously always requested page 1 / 24 and never read a page/category
   // param at all — anything past the first 24 published products, or a
   // real category filter, was unreachable via the URL.
-  const query = productListQuerySchema.parse({ page: page || 1, pageSize: 24, sort: "newest", search: search || undefined, categorySlug: isAppsListing ? undefined : category || undefined, productType: isAppsListing ? "app" : undefined });
+  const query = productListQuerySchema.parse({ page: page || 1, pageSize: 24, sort: "newest", search: search || undefined, categorySlug: isAppsListing ? undefined : category || undefined, productType: isAppsListing ? "app" : type === "physical" && PHYSICAL_GOODS_ENABLED ? "physical" : undefined });
   const { data: { user } } = await (await createSupabaseServerClient()).auth.getUser();
 
   const [{ items: products, total }, banners, featured, categories, settings, wishlistProductIds] = await Promise.all([

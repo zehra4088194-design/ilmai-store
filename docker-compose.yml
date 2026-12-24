@@ -31,6 +31,11 @@ services:
       - "traefik.http.routers.ilmai-store-web-https.service=ilmai-store-web"
       - "traefik.http.services.ilmai-store-web.loadbalancer.server.port=3000"
     environment:
+      COD_ENABLED: "${COD_ENABLED:-false}"
+      SUPPLIER_BOOKING_URL: "${SUPPLIER_BOOKING_URL:-}"
+      SUPPLIER_BOOKING_TOKEN: "${SUPPLIER_BOOKING_TOKEN:-}"
+      COURIER_BOOKING_URL: "${COURIER_BOOKING_URL:-}"
+      COURIER_BOOKING_TOKEN: "${COURIER_BOOKING_TOKEN:-}"
       NODE_ENV: production
       PORT: 3000
       HOSTNAME: 0.0.0.0

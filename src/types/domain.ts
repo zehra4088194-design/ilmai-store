@@ -171,7 +171,8 @@ export interface Order {
   // method (see ManualPaymentService); lets admin UI show a "Mark paid"
   // action only where it's actually meaningful (never for a 'safepay' order,
   // which resolves via its webhook).
-  paymentProvider?: "safepay" | "jazzcash";
+  paymentProvider?: "safepay" | "jazzcash" | "cod";
+  supplierRef?: string;
   // Fixed $0.50 card processing fee, stored in PKR minor units on card orders.
   cardProcessingFeeMinor?: number;
 }

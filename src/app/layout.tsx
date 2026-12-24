@@ -5,13 +5,13 @@ import "./globals.css";
 const inter = Inter({ subsets: ["latin"], variable: "--font-inter", display: "swap" });
 
 export const metadata: Metadata = {
-  title: "IlmAI Store | Official Study Notes, Courses & Digital Products",
-  description: "The official store of the IlmAI education platform for study notes, courses, test series, and educational products.",
+  title: "IlmAI Store | Books, Study Notes, Tech & Apps in Pakistan",
+  description: "Shop IlmAI study notes, books, everyday tech and digital tools in Pakistan. Browse by subject or compare products in PKR.",
   metadataBase: new URL(process.env.NEXT_PUBLIC_STORE_URL ?? "https://ilmai.store"),
-  alternates: { canonical: "/" },
+
   openGraph: {
-    title: "IlmAI Store | Official Study Notes, Courses & Digital Products",
-    description: "The official store of the IlmAI education platform for study notes, courses, test series, and educational products.",
+    title: "IlmAI Store | Books, Study Notes, Tech & Apps in Pakistan",
+    description: "Shop IlmAI study notes, books, everyday tech and digital tools in Pakistan. Browse by subject or compare products in PKR.",
     type: "website",
     url: process.env.NEXT_PUBLIC_STORE_URL ?? "https://ilmai.store",
   },

@@ -19,11 +19,12 @@ type Props = { initialSearch?: string; categories?: Category[] };
 // never actual category membership.
 const NAV_LINKS: Array<[string, string]> = [
   ["Study on IlmAI", siteConfig.ilmaiStudyUrl],
-  ["Home", "/store"],
+  ["Home", "/"],
   ["Shop", "/store"],
   ["IlmAI Notes", "/store/ilm-ai-notes"],
   ["Request University Notes", "/store/university-note-request"],
-  ["Softwares", "/store?type=app"],
+  ...(PHYSICAL_GOODS_ENABLED ? [["Accessories", "/store?type=physical"] as [string,string]] : []),
+  ["Software", "/store?type=app"],
   ["Digital Products", "/store?category=digital"],
   ...(PHYSICAL_GOODS_ENABLED ? [["Books", "/store?category=books"] as [string, string]] : []),
   ["Courses", "/store?category=courses"],
@@ -72,8 +73,8 @@ export function StoreHeader({ initialSearch = "", categories = [] }: Props) {
       {/* Utility bar */}
       <div className="utility-bar hidden sm:block">
         <div className="store-container flex min-h-9 items-center justify-between gap-4">
-          <span className="inline-flex items-center gap-1.5"><Star size={12} className="text-[var(--brand-primary)]" fill="currentColor" /> Welcome to IlmAI Store</span>
-          <span className="inline-flex items-center gap-1.5 text-[var(--brand-primary)]"><PackageSearch size={13} /> {PHYSICAL_GOODS_ENABLED ? "Delivery charge (if any) shown at checkout" : "Instant access after checkout"}</span>
+          <span className="inline-flex items-center gap-1.5"><Star size={12} className="text-[var(--brand-primary)]" fill="currentColor" /> IlmAI Store · Pakistan</span>
+          <span className="inline-flex items-center gap-1.5 text-[var(--brand-primary)]"><PackageSearch size={13} /> {PHYSICAL_GOODS_ENABLED ? "Delivery calculated at checkout" : "Instant access after checkout"}</span>
           <span className="flex items-center gap-4">
             <Link href="/orders" className="inline-flex items-center gap-1.5 hover:text-[var(--brand-primary)]"><PackageSearch size={12} /> Track order</Link>
             <a href={`mailto:${siteConfig.supportEmail}`} className="inline-flex items-center gap-1.5 hover:text-[var(--brand-primary)]"><LifeBuoy size={12} /> Help</a>
@@ -98,7 +99,7 @@ export function StoreHeader({ initialSearch = "", categories = [] }: Props) {
               name="search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder={PHYSICAL_GOODS_ENABLED ? "Search for books, notes, courses…" : "Search for notes, courses, test series…"}
+              placeholder={PHYSICAL_GOODS_ENABLED ? "Search books, notes, accessories…" : "Search for notes, courses, test series…"}
               className="min-w-0 flex-1 border-0 px-4 text-sm text-[var(--foreground)] outline-none"
             />
             <button type="submit" aria-label="Search" className="grid w-14 shrink-0 place-items-center bg-[var(--brand-primary)] text-white transition hover:bg-[var(--brand-primary-dark)]">
@@ -167,7 +168,7 @@ export function StoreHeader({ initialSearch = "", categories = [] }: Props) {
               </div>
             )}
           </div>
-          <nav className="flex items-center gap-7">
+          <nav className="flex items-center gap-5 overflow-x-auto whitespace-nowrap">
             {NAV_LINKS.map(([label, href]) => (
               <Link key={label} href={href} className="category-nav-link">{label}</Link>
             ))}
