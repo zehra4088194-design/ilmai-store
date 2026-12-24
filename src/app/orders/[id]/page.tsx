@@ -122,7 +122,8 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ id
               <div className="mt-3 grid gap-2 text-sm">
                 <div className="flex justify-between"><span className="text-[#64748B]">Payment</span><span className="font-semibold text-[#0B1D3A]">{order.paymentProvider === "cod" ? "Cash on delivery · " : ""}{order.paymentStatus}</span></div>
                 <div className="flex justify-between"><span className="text-[#64748B]">Fulfillment</span><span className="font-semibold text-[#0B1D3A]">{order.fulfillmentStatus}</span></div>
-                {order.trackingNumber && <div className="flex justify-between"><span className="text-[#64748B]">Tracking</span><span className="font-semibold text-[#0B1D3A]">{order.trackingNumber}</span></div>}
+                {Object.entries(order.parcels??{}).map(([mode,parcel])=><p key={mode} className="mt-2 break-words text-sm">{mode==="local"?"Shop":"Partner"} · {parcel.carrier} · {parcel.tracking}</p>)}
+      {!Object.keys(order.parcels??{}).length && order.trackingNumber && <div className="flex justify-between"><span className="text-[#64748B]">Tracking</span><span className="font-semibold text-[#0B1D3A]">{order.trackingNumber}</span></div>}
               </div>
             </div>
             <AddressBlock label="Shipping address" address={order.shippingAddress} />

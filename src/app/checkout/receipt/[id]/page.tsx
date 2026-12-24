@@ -19,7 +19,8 @@ export default async function Receipt({params}:{params:Promise<{id:string}>}) {
       <p className="mt-5">Delivery · {formatMoney(order.shipping)}</p>
       {order.discount.amountMinor>0 && <p>Discount · −{formatMoney(order.discount)}</p>}
       <p className="my-4 text-xl font-bold">{due?"Pay on delivery":"Order total"} · {formatMoney(order.total)}</p>
-      {order.trackingNumber && <p>{order.shippingCarrier} · {order.trackingNumber}</p>}
+      {Object.entries(order.parcels??{}).map(([mode,parcel])=><p key={mode} className="mt-2 break-words text-sm">{mode==="local"?"Shop":"Partner"} · {parcel.carrier} · {parcel.tracking}</p>)}
+      {!Object.keys(order.parcels??{}).length && order.trackingNumber && <p>{order.shippingCarrier} · {order.trackingNumber}</p>}
       <Link className="gold-btn mt-6 px-5 py-3" href="/store">Continue shopping</Link>
     </section></main>;
 }

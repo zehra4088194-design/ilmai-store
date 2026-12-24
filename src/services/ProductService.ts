@@ -35,6 +35,7 @@ export async function mapProduct(row: Raw): Promise<Product> {
   })));
   return {
     id: row.id, slug: row.slug, title: row.title, description: row.description ?? undefined,
+    fulfillmentMode: row.metadata?.fulfillment_mode === "local" ? "local" : "third_party",
     productType: row.product_type, status: row.status,
     basePrice: { amountMinor: row.base_price_minor, currency: row.currency },
     compareAtPrice: row.compare_at_price_minor != null ? { amountMinor: row.compare_at_price_minor, currency: row.currency } : undefined,
@@ -260,7 +261,7 @@ export const ProductService = {
 
   async adminCreate(input: z.infer<typeof adminCreateProductSchema>): Promise<Product> {
     const db = createSupabaseAdminClient();
-    const { data, error } = await db.from("products").insert({ slug: input.slug, title: input.title, description: input.description, product_type: input.productType, status: input.status, base_price_minor: input.basePriceMinor, currency: input.currency, compare_at_price_minor: input.compareAtPriceMinor ?? null, delivery_fee_minor: input.deliveryFeeMinor ?? 0, is_featured: input.isFeatured, download_link: input.downloadLink, metadata: adTargetingMetadata(input) }).select("id").single();
+    const { data, error } = await db.from("products").insert({ slug: input.slug, title: input.title, description: input.description, product_type: input.productType, status: input.status, base_price_minor: input.basePriceMinor, currency: input.currency, compare_at_price_minor: input.compareAtPriceMinor ?? null, delivery_fee_minor: input.deliveryFeeMinor ?? 0, is_featured: input.isFeatured, download_link: input.downloadLink, metadata: {...adTargetingMetadata(input), fulfillment_mode: input.fulfillmentMode ?? "third_party"} }).select("id").single();
     if (error) throw productWriteError(error);
     if (!data) throw new ValidationError("Product could not be created.");
     const { data: variants, error: variantsError } = await db.from("product_variants").insert(input.variants.map((v) => ({ product_id: data.id, sku: v.sku, name: v.name, price_minor: v.priceMinor, currency: v.currency, is_default: v.isDefault, requires_shipping: v.requiresShipping, weight_grams: v.weightGrams, metadata: v.providerPriceId ? { provider_price_id: v.providerPriceId } : {} }))).select("id,requires_shipping");
@@ -275,10 +276,14 @@ export const ProductService = {
 
   async adminUpdate(input: z.infer<typeof adminUpdateProductSchema>): Promise<Product> {
     const db = createSupabaseAdminClient();
-    const { id, variants, categoryIds, adAudience, adCategory, adGradeLevel, ...fields } = input;
-    const update: Raw = { metadata: adTargetingMetadata({ adAudience, adCategory, adGradeLevel }) };
+    const { id, variants, categoryIds, adAudience, adCategory, adGradeLevel, fulfillmentMode, ...fields } = input;
+    const previous = await db.from("products").select("metadata,updated_at").eq("id",id).single();
+    if (previous.error || !previous.data) throw new NotFoundError("Product not found.");
+
+    const update: Raw = { metadata: { ...previous.data.metadata, ...adTargetingMetadata({ adAudience, adCategory, adGradeLevel }), ...(fulfillmentMode ? { fulfillment_mode: fulfillmentMode } : {}) } };
     for (const [key, value] of Object.entries(fields)) if (value !== undefined) update[key.replace(/[A-Z]/g, (m) => `_${m.toLowerCase()}`)] = value;
-    const { error } = await db.from("products").update(update).eq("id", id);
+    const { data: changed, error } = await db.from("products").update(update).eq("id", id).eq("updated_at",previous.data.updated_at).select("id").single();
+    if (!changed && !error) throw new ValidationError("Product changed. Reload and try again.");
     if (error) throw productWriteError(error);
     if (variants) await syncVariants(db, id, variants);
     if (categoryIds) { await db.from("product_categories").delete().eq("product_id", id); if (categoryIds.length) await db.from("product_categories").insert(categoryIds.map((categoryId) => ({ product_id: id, category_id: categoryId }))); }
@@ -448,11 +453,14 @@ export const ProductService = {
 
   async sellerUpdate(sellerId: string, input: z.infer<typeof adminUpdateProductSchema>): Promise<Product> {
     const db = createSupabaseAdminClient();
-    const { id, variants, categoryIds, status: _status, isFeatured: _isFeatured, adAudience, adCategory, adGradeLevel, ...fields } = input;
+    const { id, variants, categoryIds, status: _status, isFeatured: _isFeatured, adAudience, adCategory, adGradeLevel, fulfillmentMode, ...fields } = input;
     void _status; void _isFeatured; // a seller edits their listing's content, not its publish/featured state — admin-only.
-    const update: Raw = { metadata: adTargetingMetadata({ adAudience, adCategory, adGradeLevel }) };
+    const previous = await db.from("products").select("metadata,updated_at").eq("id",id).eq("seller_id",sellerId).single();
+    if (previous.error || !previous.data) throw new NotFoundError("Product not found.");
+    void fulfillmentMode; // Only administrators can opt a product into courier booking.
+    const update: Raw = { metadata: { ...previous.data.metadata, ...adTargetingMetadata({ adAudience, adCategory, adGradeLevel }),  } };
     for (const [key, value] of Object.entries(fields)) if (value !== undefined) update[key.replace(/[A-Z]/g, (m) => `_${m.toLowerCase()}`)] = value;
-    const { data: updated, error } = await db.from("products").update(update).eq("id", id).eq("seller_id", sellerId).select("id");
+    const { data: updated, error } = await db.from("products").update(update).eq("id", id).eq("updated_at",previous.data.updated_at).eq("seller_id", sellerId).select("id");
     if (error) throw productWriteError(error);
     if (!updated?.length) throw new NotFoundError("Product not found.");
     if (variants) await syncVariants(db, id, variants);

@@ -38,6 +38,7 @@ export const adminCreateProductSchema = z.object({
   // omit/undefined to show no strike-through at all.
   compareAtPriceMinor: moneyMinorSchema.nullable().optional(),
   // Flat delivery fee for this product; 0 (default) means free delivery.
+  fulfillmentMode: z.enum(["local", "third_party"]).optional(),
   deliveryFeeMinor: moneyMinorSchema.default(0),
   isFeatured: z.boolean().default(false),
   categoryIds: z.array(z.string().uuid()).default([]),

@@ -4,84 +4,72 @@ import { isAppError, ValidationError } from "@/lib/errors";
 import { OrderService } from "@/services/OrderService";
 import { AuditLogService } from "@/services/AuditLogService";
 import { InventoryService } from "@/services/InventoryService";
-import { dispatchRequest, supplierReply, courierReply, collectionMinor } from "@/lib/dispatch";
-
-async function send(kind:"supplier"|"courier", id:string, payload:unknown) {
-  const prefix = kind.toUpperCase();
-  const url = process.env[prefix+"_BOOKING_URL"];
-  const token = process.env[prefix+"_BOOKING_TOKEN"];
-  if (!url || !token || new URL(url).protocol !== "https:")
-    throw new ValidationError("Configure the integration or enter an existing booking reference.");
-  const response = await fetch(url, {
-    method:"POST", redirect:"error", signal:AbortSignal.timeout(12000),
-    headers:{"Content-Type":"application/json", Authorization:"Bearer "+token,"Idempotency-Key":kind+"-"+id},
-    body:JSON.stringify(payload)
-  });
-  if (!response.ok) throw new Error("Provider error");
-  return response.json();
-}
+import { dispatchRequest, courierReply, shipments } from "@/lib/dispatch";
+import { flashipConfig, bookingPayload, bookLocal } from "@/lib/flaship";
 
 export async function POST(request:Request,{params}:{params:Promise<{id:string}>}) {
   try {
-    const admin = await requireAdmin();
-    const {id} = await params;
-    const input = dispatchRequest.parse(await request.json());
-    const db = createSupabaseAdminClient();
-    const order = await OrderService.getByIdAdmin(id);
-    const cod = order.paymentProvider === "cod";
-    if (!order.shippingAddress || !order.items.length || !order.items.every(i=>["physical","book"].includes(i.productType)) ||
-      (!cod && order.paymentStatus !== "paid") || (cod && order.paymentStatus !== "pending") ||
-      !["pending","processing"].includes(order.status)) throw new ValidationError("This order cannot be dispatched.");
-    const {data:row,error} = await db.from("orders").select("metadata,updated_at,tracking_number,shipped_at").eq("id",id).single();
-    if (error) throw error;
-    if ((row.tracking_number ?? undefined) !== order.trackingNumber || (row.shipped_at ?? undefined) !== order.shippedAt) throw new ValidationError("Shipment changed. Refresh first.");
-    const metadata = row.metadata ?? {};
-    const items = order.items.map(i=>({variantId:i.variantId, title:i.productName, variant:i.variantName, quantity:i.quantity}));
-    const base = { orderNumber:order.orderNumber, items };
-    const update = async (values:Record<string,unknown>) => {
-      const {data,error} = await db.from("orders").update(values).eq("id",id).eq("updated_at",row.updated_at)
-        .eq("status",order.status).eq("payment_status",order.paymentStatus).select("id").maybeSingle();
-      if (error || !data) throw new ValidationError("Order changed. Check provider records and refresh.");
-    };
-    if (input.action === "supplier" || input.action === "courier") {
-      if (order.shippedAt || metadata.supplier_ref !== order.supplierRef || (input.action==="supplier") === Boolean(order.supplierRef))
-        throw new ValidationError("Check the current dispatch stage.");
-      const manual = input.action==="supplier" ? input.reference : input.tracking;
-      if (!manual) {
-        const prefix = input.action.toUpperCase();
-        if (!process.env[prefix+"_BOOKING_URL"] || !process.env[prefix+"_BOOKING_TOKEN"])
-          throw new ValidationError("Integration offline. Enter a manual reference.");
-        if (metadata.booking) throw new ValidationError("Booking already requested. Reconcile manually.");
-        const lock = await db.from("orders").update({status:"processing",metadata:{...metadata,booking:input.action}})
-          .eq("id",id).eq("updated_at",row.updated_at).eq("status",order.status).is("metadata->>booking",null).select("updated_at").maybeSingle();
-        if (!lock.data) throw new ValidationError("Booking in progress. Refresh.");
-        row.updated_at = lock.data.updated_at;
-        order.status = "processing";
-      }
-      if (input.action==="supplier") {
-        const result = supplierReply.parse(input.reference ? input : await send("supplier",id,base));
-        await update({status:"processing",metadata:{...metadata,booking:null,supplier_ref:result.reference}});
+    const admin=await requireAdmin();
+    const {id}=await params;
+    const input=dispatchRequest.parse(await request.json());
+    const db=createSupabaseAdminClient();
+    const {data:row,error}=await db.from("orders").select("metadata,updated_at").eq("id",id).single();
+    if(error) throw error;
+    const order=await OrderService.getByIdAdmin(id);
+    const groups=shipments(order);
+    const cod=order.paymentProvider==="cod";
+    if(!order.shippingAddress || !groups.length || (!cod && order.paymentStatus!=="paid") ||
+      (cod && order.paymentStatus!=="pending") || !["pending","processing"].includes(order.status))
+      throw new ValidationError("Order is not open for dispatch.");
+    const metadata=row.metadata??{};
+    const save = async (values:Record<string,unknown>) => {
+      const result=await db.from("orders").update(values).eq("id",id).eq("updated_at",row.updated_at)
+        .eq("status",order.status).eq("payment_status",order.paymentStatus).select("updated_at").maybeSingle();
+      if(result.error || !result.data) throw new ValidationError("Refresh and check any existing booking before retrying.");
+      row.updated_at=result.data.updated_at;
+      order.status="processing";
+    }
+    if(input.action==="record" || input.action==="book"){
+      const mode=input.action==="book"?"local":input.mode;
+      const group=groups.find(g=>g.mode===mode);
+      if(!group || order.parcels?.[mode] || (order.trackingNumber && !Object.keys(order.parcels??{}).length))
+        throw new ValidationError("No open parcel for this delivery mode.");
+      let parcel;
+      if(input.action==="book"){
+        const config=flashipConfig.safeParse(process.env);
+        if(!config.success || process.env.FLASHIP_ENABLED!=="true") throw new ValidationError("Automatic booking disabled. Enter tracking manually.");
+        if(order.bookingPending) throw new ValidationError("Check the previous request with Flaship and record tracking manually.");
+        const ids=group.items.map(i=>i.productId);
+        if(ids.some(id=>!id)) throw new ValidationError("Missing product. Use manual tracking.");
+        const products=await db.from("products").select("id,metadata").in("id",ids);
+        if(products.error || !ids.every(id=>products.data.some(p=>p.id===id && p.metadata?.fulfillment_mode==="local")))
+          throw new ValidationError("Only products still marked Local may be booked.");
+        const payload=bookingPayload(order,config.data,input.weightKg);
+        await save({status:"processing",metadata:{...metadata,booking:"local"}});
+        parcel=await bookLocal(payload,config.data);
       } else {
-        const result = courierReply.parse(input.tracking ? input : await send("courier",id,{
-          ...base, supplierReference:order.supplierRef, recipient:order.shippingAddress,
-          currency:order.total.currency, collectMinor:collectionMinor(cod,order.total.amountMinor)
-        }));
-        await update({status:"processing",metadata:{...metadata,booking:null},shipping_carrier:result.carrier,
-          tracking_number:result.tracking,shipped_at:new Date().toISOString(),fulfillment_status:"partially_fulfilled"});
+        parcel=courierReply.parse(input);
       }
-    } else if (input.action==="collect") {
-      if (!cod || !order.trackingNumber || !order.shippedAt) throw new ValidationError("Only shipped COD orders can be settled.");
-      await update({payment_status:"paid",status:"fulfilled",fulfillment_status:"fulfilled",
+      const parcels={...order.parcels,[mode]:parcel};
+      const all=groups.every(g=>parcels[g.mode]);
+      const primary=parcels.local??parcel;
+      await save({status:"processing",metadata:{...metadata,parcels,booking:mode==="local"?null:metadata.booking},
+        shipping_carrier:primary.carrier,tracking_number:primary.tracking,
+        shipped_at:all?new Date().toISOString():null,fulfillment_status:"partially_fulfilled"});
+    } else if(input.action==="collect"){
+      if(!cod || !order.shippedAt || !groups.every(g=>order.parcels?.[g.mode]))
+        throw new ValidationError("Record every parcel before confirming cash.");
+      await save({payment_status:"paid",status:"fulfilled",fulfillment_status:"fulfilled",
         delivered_at:new Date().toISOString(),metadata:{...metadata,cod_receipt:input.receipt}});
     } else {
-      if (!cod || order.status!=="processing") throw new ValidationError("Expected an in-progress COD order.");
-      await update({status:"cancelled",metadata:{...metadata,return_ref:input.reference}});
+      if(!cod || order.status!=="processing") throw new ValidationError("Expected an in-progress COD order.");
+      await save({status:"cancelled",metadata:{...metadata,return_ref:input.reference}});
       await InventoryService.refundForOrder(id);
     }
     await AuditLogService.record({actorId:admin.userId,actorRole:admin.role,action:"dispatch."+input.action,entityType:"order",entityId:id,metadata:{orderNumber:order.orderNumber}});
     return Response.json({ok:true});
   } catch(e) {
-    if (isAppError(e)) return Response.json({error:e.publicMessage},{status:e.statusCode});
-    return Response.json({error:"Check references and provider booking status before retrying."},{status:400});
+    if(isAppError(e)) return Response.json({error:e.publicMessage},{status:e.statusCode});
+    return Response.json({error:"Check weight, address, phone and booking status. Reconcile uncertain requests in the courier dashboard."},{status:400});
   }
 }

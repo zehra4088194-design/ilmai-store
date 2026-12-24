@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {canCollect,pakistaniMobile} from "./cod";
-import {collectionMinor,courierReply,supplierReply} from "./dispatch";
+import {collectionMinor,courierReply} from "./dispatch";
 import {computeShippingMinor,studyBasketDiscountMinor} from "./pricing";
 
 const product={productType:"physical",quantity:1,deliveryFeeMinor:19900};
@@ -32,7 +32,6 @@ test("courier only collects on COD, in minor units",()=>{
   assert.throws(()=>collectionMinor(true,-1));
 });
 test("provider confirmation must include real references",()=>{
-  assert.ok(!supplierReply.safeParse({reference:" "}).success);
   assert.ok(!courierReply.safeParse({carrier:"X"}).success);
   assert.ok(courierReply.safeParse({carrier:"Local",tracking:"PK123"}).success);
 });

@@ -1,22 +1,50 @@
-# IlmAI Store dispatch
+# IlmAI Store | Pakistan checkout and dispatch
 
-Deploy to staging first. Both Compose files pass optional runtime variables to web only. No migration is required for this branch. Leave COD_ENABLED unset to retain prepaid-only checkout. Set COD_ENABLED=true and restart the web service to offer cash for Pakistan orders consisting solely of PKR books and physical products. Basket discounts remain automatic at three units. Coupon codes require prepaid checkout because their reservations expire before courier settlement.
+## Stage the release
 
-## Order desk
+Deploy this branch to a private staging environment with a separate test database first. Both Compose files pass the settings to the web service. No new Supabase migration is required. Keep the existing Supabase and payment settings.
 
-On Admin → Orders, check the address and availability before booking. Enter an existing supplier reference and then the existing carrier and tracking number for manual fulfillment. Empty fields request a booking through a configured HTTPS adapter. Do not use both an external supplier that ships directly and a separate courier for the same parcel. For supplier-managed shipments, record its existing tracking manually. One supplier and one shipment per order are supported. Only use the full-order workflow when all lines can ship together.
+In Coolify open the store resource → Environment Variables. Set these runtime variables and redeploy. For local development use .env.local with Next.js or .env with Compose, then restart.
 
-COD inventory is committed at placement, not after cash is collected. Cancel pending orders to restock. After booking, first confirm an external cancellation or physical return, then record its reference and restock. Review pending COD orders daily. Confirm full cash receipt and delivery only with a courier receipt. The receipt is stored on orders.metadata.cod_receipt and order payment_status, not the prepaid payments table. Reconcile against the courier statement. No automatic remittance matching, supplier stock sync, or COD refund payouts. If a restock RPC fails after cancellation, reconcile the committed reservation before adjusting inventory.
+```dotenv
+COD_ENABLED=true
+FLASHIP_ENABLED=false
+```
 
-## Adapter contract
+Both features default to off. COD accepts Pakistan delivery for physical products and books in PKR. A single unit can be purchased. The automatic three-unit discount remains. Coupon codes require prepaid checkout.
 
-Use server-only environment secrets. Never include credentials in Git. The URLs must implement the following contract or be middleware that translates to your vendor API. No vendor is enabled by default.
+## Choose who ships
 
-- SUPPLIER_BOOKING_URL and SUPPLIER_BOOKING_TOKEN. POST JSON with orderNumber and items (variantId, title, variant, quantity). Map variantId to supplier SKU in the adapter. Return HTTP 200 with {"reference":"PO-123"}.
-- COURIER_BOOKING_URL and COURIER_BOOKING_TOKEN. Same fields plus supplierReference, recipient (shipping address including phone), currency and collectMinor. Divide PKR minor units by 100 for providers expecting rupees. Never collect on prepaid orders. Return HTTP 200 with {"carrier":"Example","tracking":"PK123"}.
+In Admin → Products open a new or existing physical product or book. Under **Who ships this product?** select a mode and save.
 
-Both use Authorization Bearer and Idempotency-Key (stage plus order UUID). Enforce deduplication in the adapter. Only configure trusted processors approved to handle the data. Requests time out after 12 seconds. An uncertain provider response locks automatic rebooking. Check the vendor portal and enter the existing reference manually. If no booking exists, create one manually before recording it.
+- **Third-party · Direct** is the default, including older products with no selection. Arrange the order directly with the supplier. Give them only their items and the collection amount displayed for their parcel. Under Admin → Orders enter Company and Tracking / reference and click Save tracking. No supplier or courier booking request is made.
+- **Local · I ship it** means you source, pack and ship the goods. Save existing tracking manually or enable Flaship below. Checkout never books a shipment. Only items marked Local when ordered and still Local at booking are eligible. Earlier orders cannot be opted in retroactively.
 
-## Staging acceptance
+Mixed orders support one parcel per mode. Discounts are allocated proportionally, with the single shipping fee on Local. The local merchandise share is rounded to whole rupees and the direct parcel gets the exact balance. Never collect the full order twice. Prepaid parcels collect zero. If several suppliers ship separately within one mode, coordinate tracking outside the store.
 
-Check guest and signed-in single-item checkout, three-unit pricing, wallet proof, digital delivery and standalone shopkeeper QR. Verify wrong country, mixed basket, no stock and invalid phone rejection. Confirm order visibility, receipt cookies, supplier timeout reconciliation, prepaid collection of zero, cancellation, return, and COD settlement using test records. Do not enable real dispatch during these tests. Disable COD_ENABLED and remove adapter configuration to stop new bookings. Settle outstanding COD orders before reverting code.
+## Optional Flaship booking
+
+Use the [Flaship integration guide](https://flaship.pk/help/integrations/). Register the pickup location, verify courier assignment and rates, and obtain an integration key in the partner account. With the key already exported in a trusted shell, read the catalog.
+
+```sh
+curl --fail --silent --show-error -H "X-API-KEY: $FLASHIP_API_KEY" https://partners.flaship.pk/api/integration/catalog/
+```
+
+Add these server runtime variables. Replace the placeholders with account values. Never commit the key or use a NEXT_PUBLIC_ prefix.
+
+```dotenv
+FLASHIP_API_KEY=<private partner key>
+FLASHIP_PICKUP_ID=<pickup ID from catalog>
+FLASHIP_COMPANY=<exact assigned company from catalog>
+FLASHIP_SERVICE=overnight
+```
+
+Choose a supported service for the route (overnight, overland or detain). Only after approval set FLASHIP_ENABLED=true and redeploy. In Admin → Orders verify the address, collection amount and availability. Enter packed weight in kilograms and confirm Book local courier. This sends customer shipping details to Flaship and can incur fees. An uncertain response blocks automated retries. Check the portal for the order number with suffix -L and save the confirmed tracking manually. If no booking exists, arrange one manually. Do not submit a second booking while reconciling.
+
+## Cash, returns and verification
+
+COD commits inventory when ordered. Cancel an unshipped pending order to restock. For an in-progress COD order confirm external cancellation or return of every parcel first, then enter the reference and use Return entire order. Partial returns and automatic refunds are not supported. Reconcile any failed restock with inventory reservations.
+
+After every parcel has tracking, delivery and full remittance, enter the receipt reference and select Confirm cash received. Check orders.metadata.cod_receipt and payment_status against your statement. There is no automated supplier stock sync or cash reconciliation.
+
+Before release keep Flaship disabled. Test guest and signed-in checkout, stock, JazzCash, digital delivery, invalid phones, and a mixed COD basket. Verify separate tracking, totals, cancellation, return and settlement with test records. Run npm run typecheck, npm run lint, npm run build and the unit tests. Disable both flags and redeploy to stop new COD orders and API bookings. Reconcile outstanding shipments before rolling back code.

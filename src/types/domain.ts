@@ -56,6 +56,7 @@ export interface Category {
 }
 
 export interface Product {
+  fulfillmentMode?: "local" | "third_party";
   id: string;
   slug: string;
   title: string;
@@ -104,6 +105,7 @@ export interface Customer {
 }
 
 export interface CartItem {
+  localDispatch?: boolean;
   id: string;
   variantId: string;
   productId: string;
@@ -172,7 +174,9 @@ export interface Order {
   // action only where it's actually meaningful (never for a 'safepay' order,
   // which resolves via its webhook).
   paymentProvider?: "safepay" | "jazzcash" | "cod";
-  supplierRef?: string;
+  localVariants?: string[];
+  bookingPending?: boolean;
+  parcels?: Partial<Record<"local" | "third_party", {carrier:string;tracking:string}>>;
   // Fixed $0.50 card processing fee, stored in PKR minor units on card orders.
   cardProcessingFeeMinor?: number;
 }
