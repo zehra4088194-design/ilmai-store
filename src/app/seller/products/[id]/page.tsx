@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 import Link from "next/link";
-import { requireSeller } from "@/lib/auth/admin";
+import { requireSeller } from "@/lib/auth/seller-page";
 import { ProductService } from "@/services/ProductService";
 import { ProductEventService } from "@/services/ProductEventService";
 import { CategoryService } from "@/services/CategoryService";

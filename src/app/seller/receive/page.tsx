@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { requireSeller } from "@/lib/auth/admin";
+import { requireSeller } from "@/lib/auth/seller-page";
 import { AuthenticationError } from "@/lib/errors";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { AccountRoleService } from "@/services/AccountRoleService";

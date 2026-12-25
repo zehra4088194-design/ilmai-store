@@ -15,19 +15,47 @@ export function collectionMinor(isCod:boolean,total:number){
   return isCod?total:0;
 }
 
-export function shipments(order:Pick<Order,"items"|"localVariants"|"paymentProvider"|"total"|"shipping">) {
-  const goods=order.items.filter(i=>["physical","book"].includes(i.productType));
-  const local=goods.filter(i=>i.variantId && order.localVariants?.includes(i.variantId));
-  const direct=goods.filter(i=>!local.includes(i));
+export type ParcelMode = "local" | "third_party" | `seller_${string}`;
+export function shipments(order:Pick<Order,"items"|"localVariants"|"sellerLines"|"paymentProvider"|"total"|"shipping">) {
+  const grouped = new Map<ParcelMode,Order["items"]>();
+  for (const item of order.items) {
+    if (!["physical","book"].includes(item.productType)) continue;
+    const seller=order.sellerLines?.[item.id];
+    const mode:ParcelMode=seller ? `seller_${seller}` :
+      item.variantId && order.localVariants?.includes(item.variantId) ? "local" : "third_party";
+    const items=grouped.get(mode) ?? [];
+    items.push(item);
+    grouped.set(mode,items);
+  }
+  // Stable across database row ordering. Charge shipping only on the first parcel.
+  const rank=(mode:ParcelMode)=>mode==="local"?0:mode==="third_party"?1:2;
+  const modes=[...grouped.keys()].sort((a,b)=>rank(a)-rank(b)||a.localeCompare(b));
   const total=collectionMinor(order.paymentProvider==="cod",order.total.amountMinor);
-  const sum=(items:typeof goods)=>items.reduce((value,item)=>value+item.lineTotal.amountMinor,0);
-  // Allocate the single delivery fee to the local parcel. Round its share of
-  // discounted merchandise to whole PKR; assign the exact remainder to direct.
   const fee=Math.min(total,order.shipping.amountMinor);
-  const localDue=!local.length?0:!direct.length?total:Math.min(total,fee+
-    Math.round((total-fee)*sum(local)/Math.max(1,sum(goods))/100)*100);
-  return [
-    {mode:"local" as const,items:local,due:localDue},
-    {mode:"third_party" as const,items:direct,due:total-localDue}
-  ].filter(group=>group.items.length);
+  const sum=(items:Order["items"])=>items.reduce((n,item)=>n+item.lineTotal.amountMinor,0);
+  const subtotal=Math.max(1,sum([...grouped.values()].flat()));
+  let cumulative=0,allocated=0;
+  return modes.map((mode,index)=>{
+    const items=grouped.get(mode)!;
+    cumulative+=sum(items);
+    const target=index===modes.length-1 ? total :
+      Math.min(total,fee+Math.round((total-fee)*cumulative/subtotal/100)*100);
+    const due=target-allocated;
+    allocated=target;
+    return {mode,items,due};
+  });
+}
+
+export function sellerParcel(order:Order,sellerId:string) {
+  if (!order.shippingAddress || !["pending","processing"].includes(order.status) ||
+      (order.paymentProvider==="cod" ? order.paymentStatus!=="pending" : order.paymentStatus!=="paid")) return;
+  const mode = `seller_${sellerId}` as const;
+  const group=shipments(order).find(g=>g.mode===mode);
+  if (!group) return;
+  return {
+    id:order.id, orderNumber:order.orderNumber, address:order.shippingAddress,
+    due:{amountMinor:group.due,currency:order.total.currency},
+    lines:group.items.map(i=>({title:i.productName,variant:i.variantName,quantity:i.quantity})),
+    tracking:order.parcels?.[mode]
+  };
 }

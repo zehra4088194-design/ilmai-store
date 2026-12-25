@@ -5,7 +5,9 @@ import { formatMoney } from "@/lib/pricing";
 
 export default async function AdminProductsPage() {
   const allProducts = await ProductService.adminList();
-  const products = allProducts.filter((p) => !p.slug.startsWith("notes-"));
+  const needsReview = (p: typeof allProducts[number]) => Boolean(p.sellerId && p.status==="draft");
+  const products = allProducts.filter((p) => p.sellerId || !p.slug.startsWith("notes-"))
+    .sort((a,b)=>Number(needsReview(b))-Number(needsReview(a)));
   return (
     <main className="mx-auto max-w-6xl p-6 lg:p-10">
       <div className="flex flex-wrap items-end justify-between gap-4">
@@ -32,7 +34,7 @@ export default async function AdminProductsPage() {
               </Link>
               <Link href={`/admin/products/${p.id}`}>{p.productType}</Link>
               <Link href={`/admin/products/${p.id}`}>{formatMoney(p.basePrice)}</Link>
-              <Link href={`/admin/products/${p.id}`} className="text-[#0F766E]">{p.status}</Link>
+              <Link href={`/admin/products/${p.id}`} className="text-[#0F766E]">{needsReview(p) ? "Review draft" : p.status}</Link>
               <Link href={`/admin/products/${p.id}`}>
                 <span className={`rounded-full px-2.5 py-1 text-[11px] font-bold ${p.sellerId ? "bg-[#DCFCE7] text-[#0F766E]" : "bg-[#F1F5F9] text-[#64748B]"}`}>{p.sellerId ? "Seller" : "Platform"}</span>
               </Link>

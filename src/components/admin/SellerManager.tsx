@@ -36,15 +36,16 @@ export function SellerManager({ sellers }: { sellers: SellerAccount[] }) {
     }
   }
 
-  async function toggleStatus(seller: SellerAccount) {
+  async function toggleStatus(seller: SellerAccount, decision?: "active" | "rejected") {
     setBusyId(seller.id);
     try {
       const res = await fetch(`/api/admin/sellers/${seller.id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ status: seller.status === "active" ? "suspended" : "active" }),
+        body: JSON.stringify({ expected:seller.status, status: decision ?? (seller.status === "active" ? "suspended" : "active") }),
       });
-      if (res.ok) router.refresh();
+      if (!res.ok) setError("Could not update seller. Refresh and check the current status.");
+      else {setError(""); router.refresh();}
     } finally {
       setBusyId(null);
     }
@@ -55,7 +56,8 @@ export function SellerManager({ sellers }: { sellers: SellerAccount[] }) {
     setBusyId(seller.id);
     try {
       const res = await fetch(`/api/admin/sellers/${seller.id}`, { method: "DELETE" });
-      if (res.ok) router.refresh();
+      if (!res.ok) setError("Could not update seller. Refresh and check the current status.");
+      else {setError(""); router.refresh();}
     } finally {
       setBusyId(null);
     }
@@ -77,16 +79,20 @@ export function SellerManager({ sellers }: { sellers: SellerAccount[] }) {
       </form>
 
       <div className="overflow-x-auto rounded-3xl border bg-white"><div className="min-w-[720px]">
-        <div className="grid grid-cols-[1.4fr_1fr_.7fr_.7fr_140px] gap-4 border-b px-5 py-4 text-xs font-bold uppercase tracking-widest text-[#64748B]">
+        <div className="grid grid-cols-[1.4fr_1fr_.7fr_.7fr_190px] gap-4 border-b px-5 py-4 text-xs font-bold uppercase tracking-widest text-[#64748B]">
           <span>Email</span><span>Business</span><span>Products</span><span>Status</span><span />
         </div>
-        {sellers.map((seller) => (
-          <div key={seller.id} className="grid grid-cols-[1.4fr_1fr_.7fr_.7fr_140px] items-center gap-4 border-b px-5 py-4 text-sm hover:bg-[#F1F5F9]">
+        {[...sellers].sort((a,b)=>Number(b.status==="pending")-Number(a.status==="pending")).map((seller) => (
+          <div key={seller.id} className="grid grid-cols-[1.4fr_1fr_.7fr_.7fr_190px] items-center gap-4 border-b px-5 py-4 text-sm hover:bg-[#F1F5F9]">
             <span className="font-bold">{seller.email ?? "—"}</span>
             <span className="text-[#64748B]">{seller.businessName ?? "—"}</span>
             <span>{seller.productCount}</span>
             <span className={seller.status === "active" ? "font-bold text-[#0F766E]" : "text-[#64748B]"}>{seller.status}</span>
             <div className="flex items-center gap-1">
+              {seller.status === "pending" || seller.status === "rejected" ? <>
+                <button className="rounded-xl bg-teal-700 px-3 py-2 font-bold text-white" disabled={!!busyId} onClick={()=>toggleStatus(seller,"active")}>Approve</button>
+                {seller.status === "pending" && <button className="rounded-xl border border-red-200 px-3 py-2 font-bold text-red-700" disabled={!!busyId} onClick={()=>toggleStatus(seller,"rejected")}>Reject</button>}
+              </> : <>
               <Link href={`/admin/sellers/${seller.id}/payouts`} title="Payouts & commission" className="grid h-10 w-10 place-items-center rounded-lg text-[#64748B] hover:bg-[#F1F5F9] hover:text-[#0F766E]">
                 <Wallet size={18} />
               </Link>
@@ -96,6 +102,7 @@ export function SellerManager({ sellers }: { sellers: SellerAccount[] }) {
               <button onClick={() => remove(seller)} disabled={busyId === seller.id} title="Remove" className="ml-2 grid h-10 w-10 place-items-center rounded-lg text-[#64748B] hover:bg-red-50 hover:text-red-600">
                 <Trash2 size={18} />
               </button>
+            </>}
             </div>
           </div>
         ))}

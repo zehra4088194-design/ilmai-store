@@ -1,3 +1,4 @@
+import { sellerApproved } from "@/lib/seller-review";
 import "server-only";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { createSupabaseAdminClient } from "@/lib/supabase/server-admin";
@@ -83,8 +84,8 @@ export async function requireSeller(): Promise<{ sellerId: string; businessName:
   if (!sellerRow) {
     throw new AuthorizationError("Seller access required.");
   }
-  if (sellerRow.status !== "active") {
-    throw new AuthorizationError("This seller account is suspended.");
+  if (!sellerApproved(sellerRow.status)) {
+    throw new AuthorizationError("An active, approved seller account is required.");
   }
 
   return { sellerId: sellerRow.id, businessName: sellerRow.business_name, status: sellerRow.status };

@@ -11,7 +11,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   try {
     const { sellerId } = await requireSeller();
     const { id } = await params;
-    const existing = await ProductService.sellerGetById(sellerId, id); // throws NotFoundError if this seller doesn't own it
+    const existing = await ProductService.sellerGetById(sellerId, id);
+    if (existing.status !== "draft") return NextResponse.json({error:"Save as a draft before changing photos. Admin review is required."},{status:409});
 
     const form = await request.formData();
     const file = form.get("file");

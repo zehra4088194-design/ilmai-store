@@ -15,6 +15,7 @@ export default async function AdminSellersPage() {
         listings from a seller start as drafts, so nothing goes live without you reviewing it first in{" "}
         <Link href="/admin/products" className="font-bold text-[#0F766E]">Products</Link>.
       </p>
+      <h2 className="my-5 text-xl font-bold">Seller requests · {sellers.filter(s=>s.status==="pending").length} pending</h2>
       <SellerManager sellers={sellers} />
     </main>
   );

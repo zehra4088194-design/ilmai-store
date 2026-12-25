@@ -322,7 +322,8 @@ export function ProductForm(props: Props) {
               />
             </label>
           )}
-          {role === "admin" && isPhysical && (
+          {(initial?.sellerId || role === "seller") && isPhysical && <p className="rounded-xl bg-teal-50 p-4 font-bold text-teal-900">Seller delivery · The listing owner arranges shipping and adds tracking in Seller Hub.</p>}
+          {role === "admin" && !initial?.sellerId && isPhysical && (
             <fieldset className="rounded-2xl border bg-slate-50 p-4 sm:col-span-2">
               <legend className="px-2 text-sm font-bold">Who ships this product?</legend>
               <div className="grid gap-3 sm:grid-cols-2">
@@ -363,7 +364,7 @@ export function ProductForm(props: Props) {
             <p className="rounded-xl bg-[#F1F5F9] px-4 py-3 text-xs leading-5 text-[#64748B] sm:col-span-2">
               {props.mode === "create"
                 ? "New listings start as a draft — an admin reviews and publishes it before it goes live on the store."
-                : `Status: ${initial?.status ?? "draft"} — only an admin can publish, unpublish or feature a listing.`}
+                : `Status: ${initial?.status ?? "draft"} — saving returns this listing to draft for admin review. Save before changing photos.`}
             </p>
           )}
         </div>

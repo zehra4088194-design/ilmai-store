@@ -3,8 +3,8 @@ import {useState} from "react";
 import {useRouter} from "next/navigation";
 import {formatMoney} from "@/lib/pricing";
 
-type Mode="local"|"third_party";
-type Group={mode:Mode;due:number;lines:string[];parcel?:{tracking:string;carrier:string}};
+type Mode="local"|"third_party"|`seller_${string}`;
+type Group={mode:Mode;due:number;lines:string[];parcel?:{tracking:string;carrier:string;deliveredAt?:string}};
 type Props={id:string;groups:Group[];currency:string;cod:boolean;processing:boolean;pending:boolean;online:boolean};
 export function Dispatch({id,groups,currency,cod,processing,pending,online}:Props){
   const router=useRouter();
@@ -22,12 +22,13 @@ export function Dispatch({id,groups,currency,cod,processing,pending,online}:Prop
   }
   return <div className="mt-5 grid gap-4 text-sm">
     {groups.map(g=>{
+      const seller=g.mode.startsWith("seller_");
       const local=g.mode==="local";
       const amount=formatMoney({amountMinor:g.due,currency});
       return <section key={g.mode} className="rounded-2xl border bg-slate-50 p-4">
-        <div className="flex flex-wrap justify-between gap-2"><strong>{local?"Local · Your shop":"Third-party · Direct delivery"}</strong><span>{cod?"Collect "+amount:"Prepaid"}</span></div>
+        <div className="flex flex-wrap justify-between gap-2"><strong>{seller?"Seller delivery · "+g.mode.slice(7,15):local?"Local · Your shop":"Third-party · Direct delivery"}</strong><span>{cod?"Collect "+amount:"Prepaid"}</span></div>
         <ul className="my-3">{g.lines.map((line,i)=><li key={i}>{line}</li>)}</ul>
-        {g.parcel?<p className="font-semibold text-green-800">{g.parcel.carrier} · {g.parcel.tracking}</p>:<>
+        {g.parcel?<p className="font-semibold text-green-800">{g.parcel.carrier} · {g.parcel.tracking} {g.parcel.deliveredAt && "· Delivered by seller"}</p>:seller?<p>Waiting for the seller to add tracking.</p>:<>
           <p className="mb-3 text-slate-600">{!local?"The company ships directly. Record their tracking here. No API call.":pending?"Booking requested. Check Flaship before entering the tracking number manually.":online?"Pack the order and weigh the local parcel before booking.":"Automatic booking off. You can record existing tracking."}</p>
           {local && online && !pending && <form className="mb-4 flex flex-wrap gap-2" onSubmit={e=>{
             e.preventDefault();

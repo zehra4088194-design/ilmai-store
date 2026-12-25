@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {bookingPayload,bookLocal,flashipConfig} from "./flaship";
-import {dispatchRequest,shipments} from "./dispatch";
+import {dispatchRequest,shipments,sellerParcel} from "./dispatch";
 import type {Order,OrderItem} from "@/types/domain";
 
 const config=flashipConfig.parse({FLASHIP_API_KEY:"fake-test-key",FLASHIP_PICKUP_ID:"1",FLASHIP_COMPANY:"Example",FLASHIP_SERVICE:"overnight"});
@@ -55,4 +55,26 @@ test("Flaship request and confirmation are checked using mock transport",async()
   assert.deepEqual(result,{tracking:"T1",carrier:"Example"});
   await assert.rejects(bookLocal(payload,config,async()=>Response.json({success:false,trackingId:"invalid"})));
   await assert.rejects(bookLocal(payload,config,async()=>Response.json({success:true})));
+});
+
+test("seller lines take precedence over shop flags, remain private and cannot be booked by store",()=>{
+  const mixed={...order,sellerLines:{shop:"a",partner:"b"}};
+  assert.throws(()=>bookingPayload(mixed,config,1));
+  assert.equal(sellerParcel(mixed,"stranger"),undefined);
+  const mine=sellerParcel(mixed,"a");
+  assert.deepEqual(mine?.lines.map(i=>i.title),["shop"]);
+  assert.equal(JSON.stringify(mine).includes("partner"),false);
+  assert.equal(sellerParcel({...mixed,status:"cancelled"},"a"),undefined);
+  assert.equal(sellerParcel({...mixed,paymentProvider:"jazzcash"},"a"),undefined);
+  assert.equal(dispatchRequest.safeParse({action:"record",mode:"seller_a",carrier:"A",tracking:"B"}).success,false);
+});
+test("mixed delivery COD amounts are stable, balanced and exclude sellers from shop booking",()=>{
+  const mixed={...order,items:[...order.items,line("s1",35700),line("s2",28200),line("s3",14000)],
+    sellerLines:{s1:"b",s2:"a",s3:"b"}};
+  const groups=shipments(mixed);
+  assert.deepEqual(groups.map(g=>g.mode),["local","third_party","seller_a","seller_b"]);
+  assert.equal(groups.reduce((total,g)=>total+g.due,0),order.total.amountMinor);
+  assert.deepEqual(groups.map(g=>g.due),shipments({...mixed,items:[...mixed.items].reverse()}).map(g=>g.due));
+  assert.equal(bookingPayload(mixed,config,1).productName,"shop × 1");
+  assert.equal(sellerParcel(mixed,"b")?.lines.length,2);
 });

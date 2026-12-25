@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import "server-only";
+import { allowedPrevious, type SellerStatus } from "@/lib/seller-review";
 import { createSupabaseAdminClient } from "@/lib/supabase/server-admin";
 import { ConflictError, NotFoundError, ValidationError } from "@/lib/errors";
 
@@ -7,7 +8,7 @@ export interface SellerAccount {
   id: string;
   email: string | null;
   businessName: string | null;
-  status: "active" | "suspended";
+  status: SellerStatus;
   createdAt: string;
   productCount: number;
   commissionRateBps: number;
@@ -46,11 +47,11 @@ export const SellerService = {
 
     const { data, error } = await db
       .from("sellers")
-      .insert({ id: userId, email: email.trim().toLowerCase(), business_name: businessName?.trim() || null, status: "active" })
+      .insert({ id: userId, email: email.trim().toLowerCase(), business_name: businessName?.trim() || null, status: "pending" })
       .select("*, products(id)")
       .single();
     if (error || !data) throw new ValidationError(error?.message ?? "Seller could not be added.");
-    return mapSeller(data);
+    return this.adminSetSellerStatus(userId, "active", "pending");
   },
 
   async adminListSellers(): Promise<SellerAccount[]> {
@@ -62,11 +63,14 @@ export const SellerService = {
     return (data ?? []).map(mapSeller);
   },
 
-  async adminSetSellerStatus(sellerId: string, status: "active" | "suspended"): Promise<SellerAccount> {
+  async adminSetSellerStatus(sellerId: string, status: "active" | "suspended" | "rejected", expected?: SellerAccount["status"]): Promise<SellerAccount> {
+    const previous=allowedPrevious(status,expected);
+    if (!previous.length) throw new ConflictError("Invalid seller status change.");
     const { data, error } = await createSupabaseAdminClient()
       .from("sellers")
       .update({ status })
       .eq("id", sellerId)
+      .in("status", previous)
       .select("*, products(id)")
       .maybeSingle();
     if (error) throw new ValidationError(error.message);
@@ -75,6 +79,9 @@ export const SellerService = {
   },
 
   async adminRemoveSeller(sellerId: string): Promise<void> {
+    const open=await createSupabaseAdminClient().from("orders").select("id")
+      .contains("metadata",{seller_ids:[sellerId]}).in("status",["pending","processing"]).limit(1);
+    if (open.error || open.data.length) throw new ConflictError("Resolve outstanding deliveries before removing this seller.");
     // Their products fall back to platform-owned (seller_id -> null via the
     // FK's ON DELETE SET NULL) rather than disappearing — see migration 015.
     const { error } = await createSupabaseAdminClient().from("sellers").delete().eq("id", sellerId);

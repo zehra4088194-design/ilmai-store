@@ -174,9 +174,10 @@ export interface Order {
   // action only where it's actually meaningful (never for a 'safepay' order,
   // which resolves via its webhook).
   paymentProvider?: "safepay" | "jazzcash" | "cod";
+  sellerLines?: Record<string,string>;
   localVariants?: string[];
   bookingPending?: boolean;
-  parcels?: Partial<Record<"local" | "third_party", {carrier:string;tracking:string}>>;
+  parcels?: Partial<Record<"local" | "third_party" | `seller_${string}`, {carrier:string;tracking:string;deliveredAt?:string}>>;
   // Fixed $0.50 card processing fee, stored in PKR minor units on card orders.
   cardProcessingFeeMinor?: number;
 }

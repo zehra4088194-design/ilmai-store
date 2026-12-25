@@ -1,4 +1,4 @@
-import { requireSeller } from "@/lib/auth/admin";
+import { requireSeller } from "@/lib/auth/seller-page";
 import { ProductForm } from "@/components/admin/ProductForm";
 import { CategoryService } from "@/services/CategoryService";
 

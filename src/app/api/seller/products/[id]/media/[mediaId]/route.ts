@@ -10,7 +10,8 @@ export async function DELETE(_request: Request, { params }: { params: Promise<{ 
   try {
     const { sellerId } = await requireSeller();
     const { id, mediaId } = await params;
-    await ProductService.sellerGetById(sellerId, id); // throws NotFoundError if this seller doesn't own it
+    const existing = await ProductService.sellerGetById(sellerId, id);
+    if (existing.status !== "draft") return NextResponse.json({error:"Save as a draft before changing photos. Admin review is required."},{status:409});
     if (!await ProductMediaService.adminDelete(id, mediaId)) return NextResponse.json({ error: "Media not found." }, { status: 404 });
     return NextResponse.json({ deleted: true });
   } catch (err) {

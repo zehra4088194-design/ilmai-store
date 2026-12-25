@@ -1,3 +1,4 @@
+import { SellerService } from "@/services/SellerService";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { ChevronRight, Package, QrCode } from "lucide-react";
@@ -45,6 +46,7 @@ export default async function AccountPage() {
     data: { user },
   } = await supabase.auth.getUser();
   const role = user ? await AccountRoleService.resolve(user) : null;
+  const sellerStatus = role === "seller" ? (await SellerService.getOwnProfile(userId).catch(()=>null))?.status : null;
   const shopkeeper = user ? await ShopkeeperService.getForUser(user.id) : null;
   if (!role && !shopkeeper) redirect("/choose-account?redirect=%2Faccount");
 
@@ -68,7 +70,8 @@ export default async function AccountPage() {
             <h1 className="display-font mt-2 text-4xl leading-tight sm:text-5xl">Your orders.</h1>
             {email && <p className="mt-2 text-sm text-[#64748B]">Signed in as {email}</p>}
           </div>
-          {role === "seller" && (
+          {role === "seller" && sellerStatus !== "active" && <Link href="/seller-request">Seller request · {sellerStatus ?? "Check status"}</Link>}
+          {sellerStatus === "active" && (
             <div className="flex flex-wrap gap-2">
               <Link href="/seller" className="rounded-full border bg-white px-4 py-2 text-sm font-bold">Seller hub</Link>
               <Link href="/seller/receive" className="inline-flex items-center gap-2 rounded-full bg-[#0B1D3A] px-4 py-2 text-sm font-bold text-white"><QrCode size={14} /> Receive payment</Link>

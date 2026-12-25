@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { requireSeller } from "@/lib/auth/admin";
+import { requireSeller } from "@/lib/auth/seller-page";
 import { ProductService } from "@/services/ProductService";
 import { ProductEventService } from "@/services/ProductEventService";
 import { Eye, MousePointerClick, Package, QrCode, ShoppingBag } from "lucide-react";
