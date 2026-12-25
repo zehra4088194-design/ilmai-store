@@ -1,4 +1,5 @@
 import "server-only";
+import { adTargetingMetadata } from "@/lib/ad-filters";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { createSupabaseAdminClient } from "@/lib/supabase/server-admin";
 import { AppError, ConflictError, NotFoundError, ValidationError } from "@/lib/errors";
@@ -58,8 +59,9 @@ export async function mapProduct(row: Raw): Promise<Product> {
     media,
     sellerId: row.seller_id ?? undefined,
     adTargeting:
-      row.metadata?.ad_audience || row.metadata?.ad_category || row.metadata?.ad_grade_level
+      row.metadata?.ad_filters || row.metadata?.ad_audience || row.metadata?.ad_category || row.metadata?.ad_grade_level
         ? {
+            filters: row.metadata?.ad_filters ?? undefined,
             audience: row.metadata?.ad_audience || undefined,
             category: row.metadata?.ad_category || undefined,
             gradeLevel: row.metadata?.ad_grade_level || undefined,
@@ -69,13 +71,7 @@ export async function mapProduct(row: Raw): Promise<Product> {
   };
 }
 
-function adTargetingMetadata(input: { adAudience?: string; adCategory?: string; adGradeLevel?: string }) {
-  return {
-    ad_audience: input.adAudience ?? null,
-    ad_category: input.adCategory ?? null,
-    ad_grade_level: input.adGradeLevel ?? null,
-  };
-}
+
 
 // Zips the just-inserted variant rows (id, requires_shipping — in the same
 // order they were sent, since it's a single bulk insert) back against the
@@ -276,7 +272,7 @@ export const ProductService = {
 
   async adminUpdate(input: z.infer<typeof adminUpdateProductSchema>): Promise<Product> {
     const db = createSupabaseAdminClient();
-    const { id, variants, categoryIds, adAudience, adCategory, adGradeLevel, fulfillmentMode, ...fields } = input;
+    const { id, variants, categoryIds, adFilters, adAudience, adCategory, adGradeLevel, fulfillmentMode, ...fields } = input;
     const previous = await db.from("products").select("metadata,updated_at,seller_id").eq("id",id).single();
     if (previous.error || !previous.data) throw new NotFoundError("Product not found.");
 
@@ -284,7 +280,7 @@ export const ProductService = {
       const owner = await db.from("sellers").select("id").eq("id",previous.data.seller_id).eq("status","active").maybeSingle();
       if (owner.error || !owner.data) throw new ValidationError("Approve this seller before publishing.");
     }
-    const update: Raw = { metadata: { ...previous.data.metadata, ...adTargetingMetadata({ adAudience, adCategory, adGradeLevel }), ...(previous.data.seller_id ? {fulfillment_mode:"seller"} : fulfillmentMode ? { fulfillment_mode: fulfillmentMode } : {}) } };
+    const update: Raw = { metadata: { ...previous.data.metadata, ...adTargetingMetadata({ adFilters, adAudience, adCategory, adGradeLevel }), ...(previous.data.seller_id ? {fulfillment_mode:"seller"} : fulfillmentMode ? { fulfillment_mode: fulfillmentMode } : {}) } };
     for (const [key, value] of Object.entries(fields)) if (value !== undefined) update[key.replace(/[A-Z]/g, (m) => `_${m.toLowerCase()}`)] = value;
     const { data: changed, error } = await db.from("products").update(update).eq("id", id).eq("updated_at",previous.data.updated_at).select("id").single();
     if (!changed && !error) throw new ValidationError("Product changed. Reload and try again.");
@@ -457,12 +453,12 @@ export const ProductService = {
 
   async sellerUpdate(sellerId: string, input: z.infer<typeof adminUpdateProductSchema>): Promise<Product> {
     const db = createSupabaseAdminClient();
-    const { id, variants, categoryIds, status: _status, isFeatured: _isFeatured, adAudience, adCategory, adGradeLevel, fulfillmentMode, ...fields } = input;
+    const { id, variants, categoryIds, status: _status, isFeatured: _isFeatured, adFilters, adAudience, adCategory, adGradeLevel, fulfillmentMode, ...fields } = input;
     void _status; void _isFeatured; // a seller edits their listing's content, not its publish/featured state — admin-only.
     const previous = await db.from("products").select("metadata,updated_at").eq("id",id).eq("seller_id",sellerId).single();
     if (previous.error || !previous.data) throw new NotFoundError("Product not found.");
     void fulfillmentMode; // Only administrators can opt a product into courier booking.
-    const update: Raw = { status:"draft", metadata: { ...previous.data.metadata, ...adTargetingMetadata({ adAudience, adCategory, adGradeLevel }), fulfillment_mode:"seller" } };
+    const update: Raw = { status:"draft", metadata: { ...previous.data.metadata, ...adTargetingMetadata({ adFilters, adAudience, adCategory, adGradeLevel }), fulfillment_mode:"seller" } };
     for (const [key, value] of Object.entries(fields)) if (value !== undefined) update[key.replace(/[A-Z]/g, (m) => `_${m.toLowerCase()}`)] = value;
     const { data: updated, error } = await db.from("products").update(update).eq("id", id).eq("updated_at",previous.data.updated_at).eq("seller_id", sellerId).select("id");
     if (error) throw productWriteError(error);

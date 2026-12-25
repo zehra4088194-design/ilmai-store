@@ -1,3 +1,4 @@
+import { adFiltersSchema } from "@/lib/ad-filters";
 import { z } from "zod";
 import { PRODUCT_TYPES, PRODUCT_STATUSES } from "@/constants/product";
 import { SUPPORTED_CURRENCIES } from "@/constants/order";
@@ -45,11 +46,8 @@ export const adminCreateProductSchema = z.object({
   variants: z.array(createProductVariantSchema).min(1),
   // Direct download link for app-type products (Google Drive or other)
   downloadLink: z.string().url().optional(),
-  // Who on ilmai.study sees this product as an ad (see lib/ads/storeProductsFeed.ts over there).
-  // Omitted/undefined = shown to everyone, same "no target_audience row" convention the main
-  // app's own house-ad banners already use. adCategory only matters when adAudience is "student"
-  // (or omitted) — a free-typed subject name like "Chemistry", matched case-insensitively against
-  // whatever categoryContext the ilmai.study page passed in, same rule ad_banners.categories uses.
+  adFilters: adFiltersSchema.optional(),
+  // Legacy clients
   adAudience: z.enum(["student", "parent", "teacher", "principal"]).optional(),
   adCategory: z.string().max(60).optional(),
   adGradeLevel: z.string().max(30).optional(),
