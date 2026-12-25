@@ -41,8 +41,8 @@ export async function POST(request:Request,{params}:{params:Promise<{id:string}>
         if(order.bookingPending) throw new ValidationError("Check the previous request with Flaship and record tracking manually.");
         const ids=group.items.map(i=>i.productId);
         if(ids.some(id=>!id)) throw new ValidationError("Missing product. Use manual tracking.");
-        const products=await db.from("products").select("id,metadata").in("id",ids);
-        if(products.error || !ids.every(id=>products.data.some(p=>p.id===id && p.metadata?.fulfillment_mode==="local")))
+        const products=await db.from("products").select("id,metadata,seller_id").in("id",ids);
+        if(products.error || !ids.every(id=>products.data.some(p=>p.id===id && !p.seller_id && p.metadata?.fulfillment_mode==="local")))
           throw new ValidationError("Only products still marked Local may be booked.");
         const payload=bookingPayload(order,config.data,input.weightKg);
         await save({status:"processing",metadata:{...metadata,booking:"local"}});
@@ -50,7 +50,7 @@ export async function POST(request:Request,{params}:{params:Promise<{id:string}>
       } else {
         parcel=courierReply.parse(input);
       }
-      const parcels={...order.parcels,[mode]:parcel};
+      const parcels:NonNullable<typeof order.parcels>={...order.parcels,[mode]:parcel};
       const all=groups.every(g=>parcels[g.mode]);
       const primary=parcels.local??parcel;
       await save({status:"processing",metadata:{...metadata,parcels,booking:mode==="local"?null:metadata.booking},

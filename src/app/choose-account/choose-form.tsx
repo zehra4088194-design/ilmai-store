@@ -51,7 +51,7 @@ export function ChooseAccountForm({ redirectTo, email }: { redirectTo: string; e
 
       <div className="rounded-3xl border bg-white p-5 shadow-sm">
         <p className="flex items-center gap-3 text-lg font-black"><Store className="text-[#0F766E]" size={22} /> Seller account</p>
-        <p className="mt-2 text-sm leading-6 text-[#64748B]">Your products stay here, plus a counter QR. Put your JazzCash number in, type the price, and the payment QR updates immediately.</p>
+        <p className="mt-2 text-sm leading-6 text-[#64748B]">Apply for admin approval. Each product is reviewed separately. You arrange delivery and provide tracking for your orders.</p>
         <label className="mt-4 grid gap-2 text-sm font-semibold">
           Shop name <span className="font-normal text-[#64748B]">(optional)</span>
           <input
@@ -68,7 +68,7 @@ export function ChooseAccountForm({ redirectTo, email }: { redirectTo: string; e
           onClick={() => void choose("seller")}
           className="mt-4 inline-flex items-center justify-center gap-2 rounded-full bg-[#0B1D3A] px-6 py-3.5 text-sm font-bold text-white transition hover:bg-[#115E59] disabled:opacity-60"
         >
-          {loading && role === "seller" ? <><Loader2 size={16} className="animate-spin" /> Opening seller hub…</> : "Continue as seller"}
+          {loading && role === "seller" ? <><Loader2 size={16} className="animate-spin" /> Submitting request…</> : "Request seller access"}
         </button>
       </div>
       <p className="text-center text-xs text-[#64748B]">Signed in as {email}. This choice is saved on the account.</p>

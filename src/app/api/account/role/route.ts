@@ -31,6 +31,7 @@ export async function POST(request: NextRequest) {
     if (!user || user.id !== userId) throw new ValidationError("Account could not be loaded.");
 
     await AccountRoleService.choose(user, input.role, input.businessName);
+    if (input.role === "seller") return NextResponse.json({destination:"/seller-request"});
     const refreshed = await supabase.auth.getUser();
     const live = refreshed.data.user ?? user;
     const current = {

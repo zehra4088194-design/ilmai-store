@@ -1,9 +1,9 @@
 import Link from "next/link";
-import { requireSeller } from "@/lib/auth/admin";
+import { requireSeller } from "@/lib/auth/seller-page";
 import { DashboardMobileNav } from "@/components/dashboard/DashboardMobileNav";
 
 export const dynamic = "force-dynamic";
-const navigation = [["Overview", "/seller"], ["Products", "/seller/products"], ["Receive payment", "/seller/receive"]] as const;
+const navigation = [["Overview", "/seller"], ["Products", "/seller/products"], ["Deliveries", "/seller/orders"], ["Receive payment", "/seller/receive"]] as const;
 
 export default async function SellerLayout({ children }: { children: React.ReactNode }) {
   const seller = await requireSeller();

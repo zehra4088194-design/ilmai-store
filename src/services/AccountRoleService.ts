@@ -56,8 +56,10 @@ export const AccountRoleService = {
       throw new ValidationError("This account already has a buyer or seller choice. Ask support if it needs to change.");
     }
 
-    await writeAppMetadata(user.id, { account_role: role });
-    if (role !== "seller") return;
+    if (role !== "seller") {
+      await writeAppMetadata(user.id, { account_role: role });
+      return;
+    }
 
     const db = createSupabaseAdminClient();
     const { data: seller, error: lookupError } = await db.from("sellers").select("id, business_name").eq("id", user.id).maybeSingle();
@@ -69,12 +71,14 @@ export const AccountRoleService = {
         id: user.id,
         email: user.email?.trim().toLowerCase() || null,
         business_name: name,
-        status: "active",
+        status: "pending",
       });
       if (insertError && insertError.code !== "23505") throw new Error(insertError.message);
+      await writeAppMetadata(user.id, { account_role: role });
       return;
     }
 
+    await writeAppMetadata(user.id, { account_role: role });
     if (name && !seller.business_name) {
       const { error: updateError } = await db.from("sellers").update({ business_name: name }).eq("id", user.id);
       if (updateError) throw new Error(updateError.message);

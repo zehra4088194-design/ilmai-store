@@ -277,10 +277,14 @@ export const ProductService = {
   async adminUpdate(input: z.infer<typeof adminUpdateProductSchema>): Promise<Product> {
     const db = createSupabaseAdminClient();
     const { id, variants, categoryIds, adAudience, adCategory, adGradeLevel, fulfillmentMode, ...fields } = input;
-    const previous = await db.from("products").select("metadata,updated_at").eq("id",id).single();
+    const previous = await db.from("products").select("metadata,updated_at,seller_id").eq("id",id).single();
     if (previous.error || !previous.data) throw new NotFoundError("Product not found.");
 
-    const update: Raw = { metadata: { ...previous.data.metadata, ...adTargetingMetadata({ adAudience, adCategory, adGradeLevel }), ...(fulfillmentMode ? { fulfillment_mode: fulfillmentMode } : {}) } };
+    if (previous.data.seller_id && fields.status === "published") {
+      const owner = await db.from("sellers").select("id").eq("id",previous.data.seller_id).eq("status","active").maybeSingle();
+      if (owner.error || !owner.data) throw new ValidationError("Approve this seller before publishing.");
+    }
+    const update: Raw = { metadata: { ...previous.data.metadata, ...adTargetingMetadata({ adAudience, adCategory, adGradeLevel }), ...(previous.data.seller_id ? {fulfillment_mode:"seller"} : fulfillmentMode ? { fulfillment_mode: fulfillmentMode } : {}) } };
     for (const [key, value] of Object.entries(fields)) if (value !== undefined) update[key.replace(/[A-Z]/g, (m) => `_${m.toLowerCase()}`)] = value;
     const { data: changed, error } = await db.from("products").update(update).eq("id", id).eq("updated_at",previous.data.updated_at).select("id").single();
     if (!changed && !error) throw new ValidationError("Product changed. Reload and try again.");
@@ -436,7 +440,7 @@ export const ProductService = {
   async sellerCreate(sellerId: string, input: z.infer<typeof adminCreateProductSchema>): Promise<Product> {
     const db = createSupabaseAdminClient();
     // A seller-created listing starts in 'draft' regardless of what the
-    // form sent — an admin (or the seller, once reviewed) publishes it
+    // form sent — only an admin publishes it
     // deliberately rather than a seller being able to go live unmoderated.
     const { data, error } = await db.from("products").insert({ slug: input.slug, title: input.title, description: input.description, product_type: input.productType, status: "draft", base_price_minor: input.basePriceMinor, currency: input.currency, compare_at_price_minor: input.compareAtPriceMinor ?? null, delivery_fee_minor: input.deliveryFeeMinor ?? 0, is_featured: false, seller_id: sellerId, metadata: adTargetingMetadata(input) }).select("id").single();
     if (error) throw productWriteError(error);
@@ -458,7 +462,7 @@ export const ProductService = {
     const previous = await db.from("products").select("metadata,updated_at").eq("id",id).eq("seller_id",sellerId).single();
     if (previous.error || !previous.data) throw new NotFoundError("Product not found.");
     void fulfillmentMode; // Only administrators can opt a product into courier booking.
-    const update: Raw = { metadata: { ...previous.data.metadata, ...adTargetingMetadata({ adAudience, adCategory, adGradeLevel }),  } };
+    const update: Raw = { status:"draft", metadata: { ...previous.data.metadata, ...adTargetingMetadata({ adAudience, adCategory, adGradeLevel }), fulfillment_mode:"seller" } };
     for (const [key, value] of Object.entries(fields)) if (value !== undefined) update[key.replace(/[A-Z]/g, (m) => `_${m.toLowerCase()}`)] = value;
     const { data: updated, error } = await db.from("products").update(update).eq("id", id).eq("updated_at",previous.data.updated_at).eq("seller_id", sellerId).select("id");
     if (error) throw productWriteError(error);
