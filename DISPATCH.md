@@ -11,7 +11,7 @@ COD_ENABLED=true
 FLASHIP_ENABLED=false
 ```
 
-Both features default to off. COD accepts Pakistan delivery for physical products and books in PKR. A single unit can be purchased. The automatic three-unit discount remains. Coupon codes require prepaid checkout.
+Both features default to off. COD accepts Pakistan delivery for physical products and books in PKR. A single unit can be purchased. The automatic three-unit discount remains. New orders are COD only. Turning COD off pauses checkout. Digital downloads, services and coupon codes are unavailable for new orders. Printed IlmAI notes sync as PKR books with notes- slugs. Keep the slug for city pricing. For manual printed copies select Book with shipping enabled, PKR pricing and available stock.
 
 ## Choose who ships
 
@@ -47,4 +47,4 @@ COD commits inventory when ordered. Cancel an unshipped pending order to restock
 
 After every parcel has tracking, delivery and full remittance, enter the receipt reference and select Confirm cash received. Check orders.metadata.cod_receipt and payment_status against your statement. There is no automated supplier stock sync or cash reconciliation.
 
-Before release keep Flaship disabled. Test guest and signed-in checkout, stock, JazzCash, digital delivery, invalid phones, and a mixed COD basket. Verify separate tracking, totals, cancellation, return and settlement with test records. Run npm run typecheck, npm run lint, npm run build and the unit tests. Disable both flags and redeploy to stop new COD orders and API bookings. Reconcile outstanding shipments before rolling back code.
+Before release keep Flaship disabled. Test guest and signed-in checkout, stock, rejection of retired payment endpoints and digital-only products, invalid phones, and a mixed COD basket. Verify separate tracking, totals, cancellation, return and settlement with test records. Run npm run typecheck, npm run lint, npm run build and the unit tests. Disable both flags and redeploy to stop new COD orders and API bookings. Reconcile outstanding shipments before rolling back code.

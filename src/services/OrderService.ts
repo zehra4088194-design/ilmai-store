@@ -89,6 +89,7 @@ export const OrderService = {
   async createFromCart(input: z.infer<typeof checkoutSchema>, options: { adReferral?: string; idempotencyKey?: string; paymentMethod?: "jazzcash" | "safepay" | "cod" } = {}): Promise<Order> {
     const db = createSupabaseAdminClient();
     const cod = options.paymentMethod === "cod";
+    if (!cod) throw new ValidationError("Only cash on delivery is available.");
     if (cod && process.env.COD_ENABLED !== "true") throw new ValidationError("COD is unavailable.");
     if (options.idempotencyKey) {
       const { data: existing } = await db.from("orders").select(select).eq("checkout_idempotency_key", options.idempotencyKey).maybeSingle();
@@ -123,7 +124,7 @@ export const OrderService = {
       if (cart.id !== input.cartId || !canCollect(cart.subtotal.currency, cart.items) || address?.country !== "PK" ||
           !pakistaniMobile(address.phone) || !address.line1.trim() || !address.city.trim() || !address.fullName.trim())
         throw new ValidationError("Use a Pakistani delivery address and mobile number for physical items only.");
-      if (input.couponCode) throw new ValidationError("Remove the coupon or use prepaid checkout.");
+      if (input.couponCode) throw new ValidationError("Coupon codes are unavailable for cash on delivery.");
     }
     const settings = paymentMethod === "safepay" ? await getPlatformSettings() : null;
     const cardFeeMinor = paymentMethod === "safepay" ? cardProcessingFeeMinor(cart.subtotal.currency, settings?.exchangeRate.usdToPkr ?? 0) : 0;

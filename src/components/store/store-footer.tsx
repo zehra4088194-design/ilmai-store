@@ -143,7 +143,7 @@ export function StoreFooter() {
             <Link href="/refund-policy" className="hover:text-[var(--brand-primary)]">Refunds</Link>
           </span>
           <div className="flex flex-wrap items-center gap-2">
-            {["VISA", "Mastercard", "JazzCash", "Easypaisa"].map((p) => (
+            {["Cash on delivery"].map((p) => (
               <span key={p} className="rounded-md border border-white/12 bg-white/[0.05] px-2.5 py-1 text-[10px] font-bold text-[var(--chrome-muted)]">{p}</span>
             ))}
           </div>

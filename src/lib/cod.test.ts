@@ -35,3 +35,24 @@ test("provider confirmation must include real references",()=>{
   assert.ok(!courierReply.safeParse({carrier:"X"}).success);
   assert.ok(courierReply.safeParse({carrier:"Local",tracking:"PK123"}).success);
 });
+
+test("printed notes and mixed COD use the existing city tiers and a single delivery charge", () => {
+  const notes = { productType: "book", productSlug: "notes-xyz", quantity: 1, deliveryFeeMinor: 0 };
+  assert.ok(canCollect("PKR", [notes]));
+  assert.ok(canCollect("PKR", [notes, product]));
+  assert.equal(computeShippingMinor([notes], " Lahore "), 29900);
+  assert.equal(computeShippingMinor([notes, product], "Karachi"), 39900);
+  assert.equal(computeShippingMinor([notes, {...product, deliveryFeeMinor: 45000}], "Karachi"), 45000);
+  assert.equal(computeShippingMinor([{...notes, quantity: 6}], "Lahore"), 49900);
+  assert.equal(computeShippingMinor([{...notes, quantity: 11}], "Multan"), 69900);
+});
+
+test("stale store wallet, QR and card clients cannot initiate payment", async () => {
+  const wallet = await import("../app/api/checkout/jazzcash/route");
+  const qr = await import("../app/api/payments/jazzcash-qr/route");
+  const card = await import("../app/api/checkout/route");
+  for (const response of [wallet.POST(), qr.GET(), card.POST()]) {
+    assert.equal(response.status, 410);
+    assert.match((await response.json()).error, /cash on delivery/);
+  }
+});

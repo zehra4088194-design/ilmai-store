@@ -1,59 +1,28 @@
 import Link from "next/link";
 import { CartService } from "@/services/CartService";
-import { getPlatformSettings } from "@/lib/platform-settings/server";
-import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { CheckoutOptions } from "@/components/checkout/CheckoutOptions";
 import { StoreHeader } from "@/components/store/store-header";
 import { StoreFooter } from "@/components/store/store-footer";
-import { SHOPKEEPER_QR_PRODUCT_SLUG } from "@/constants/shopkeeper";
+import { canCollect } from "@/lib/cod";
 
 export const dynamic = "force-dynamic";
 
 export default async function CheckoutPage() {
-  const [cart, settings, auth] = await Promise.all([
-    CartService.getCurrentCart(),
-    getPlatformSettings(),
-    (async () => (await createSupabaseServerClient()).auth.getUser())(),
-  ]);
-  const exchangeRate = settings.exchangeRate.usdToPkr;
-  const user = auth.data.user;
-  const shopkeeperItems = cart?.items.filter((item) => item.productSlug === SHOPKEEPER_QR_PRODUCT_SLUG) ?? [];
-  const hasShopkeeperQr = shopkeeperItems.length > 0;
-  const validShopkeeperCart = hasShopkeeperQr && cart?.items.length === 1 && shopkeeperItems[0]?.quantity === 1;
-
-  return (
-    <main className="store-shell">
-      <StoreHeader />
-      <div className="store-container py-10 sm:py-14">
-        <div>
-          <span className="eyebrow">Secure checkout</span>
-          <h1 className="section-title mt-3">Checkout</h1>
-          <p className="mt-3 max-w-xl text-sm leading-6 text-[var(--muted)]">Review your details and delivery costs before placing your order.</p>
-        </div>
-        <div className="mt-9">
-          {cart?.items.length && hasShopkeeperQr && !user ? (
-            <div className="rounded-3xl border bg-white p-7 text-center shadow-sm sm:p-12">
-              <h2 className="text-2xl font-black text-[var(--foreground)]">Sign in to purchase the shopkeeper QR service.</h2>
-              <p className="mx-auto mt-3 max-w-xl text-sm leading-6 text-[var(--muted)]">Your QR service access must be linked to your IlmAI Store account so your shopkeeper portal remains private to you.</p>
-              <Link href="/login" className="gold-btn mt-6 inline-flex min-h-12 px-6">Sign in</Link>
-            </div>
-          ) : cart?.items.length && hasShopkeeperQr && !validShopkeeperCart ? (
-            <div className="rounded-3xl border border-amber-200 bg-white p-7 text-center shadow-sm sm:p-12">
-              <h2 className="text-2xl font-black text-[var(--foreground)]">Purchase the shopkeeper QR service separately.</h2>
-              <p className="mx-auto mt-3 max-w-xl text-sm leading-6 text-[var(--muted)]">The Dynamic JazzCash QR service is a standalone merchant service. Remove the other Store items or complete their purchase separately.</p>
-              <Link href="/store" className="gold-btn mt-6 inline-flex min-h-12 px-6">Back to Store</Link>
-            </div>
-          ) : cart?.items.length ? (
-            <CheckoutOptions codEnabled={process.env.COD_ENABLED === "true"} cart={cart} exchangeRate={exchangeRate} />
-          ) : (
-            <div className="empty-state">
-              <h2 className="text-2xl font-black text-[var(--foreground)]">Your study basket is empty.</h2>
-              <Link href="/store" className="gold-btn mt-6 inline-flex min-h-12 px-6">Browse the store</Link>
-            </div>
-          )}
-        </div>
-      </div>
-      <StoreFooter />
-    </main>
-  );
+  const cart = await CartService.getCurrentCart();
+  const enabled = process.env.COD_ENABLED === "true";
+  return <main className="store-shell">
+    <StoreHeader />
+    <div className="store-container py-10 sm:py-14">
+      <span className="eyebrow">Pakistan · Cash on delivery</span>
+      <h1 className="section-title mb-8 mt-3">Checkout</h1>
+      {!cart?.items.length ? <div className="empty-state">
+        <h2>Your basket is empty.</h2>
+        <Link href="/store" className="gold-btn mt-6 inline-flex min-h-12 px-6">Browse the store</Link>
+      </div> : !enabled || !canCollect(cart.subtotal.currency,cart.items) ? <div className="rounded-3xl border bg-white p-7">
+        <p>{enabled ? "Only printed notes, books and physical items priced in PKR can be delivered. Remove other items from your cart to continue." : "Cash on delivery is temporarily unavailable. Your cart is saved."}</p>
+        <Link href="/cart" className="gold-btn mt-6 inline-flex min-h-12 px-6">Review cart</Link>
+      </div> : <CheckoutOptions cart={cart} />}
+    </div>
+    <StoreFooter />
+  </main>;
 }

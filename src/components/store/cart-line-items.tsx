@@ -112,7 +112,7 @@ export function CartLineItems({ cart: initialCart }: { cart: Cart }) {
           <span className="text-sm font-black text-[var(--foreground)]">Total</span>
           <span className="text-2xl font-black text-[var(--foreground)]">{hasNotes ? money({ amountMinor: discountedSubtotal, currency: cart.subtotal.currency }) : money({ amountMinor: total, currency: cart.subtotal.currency })}</span>
         </div>
-          <Link href="/checkout" className="gold-btn mt-6 flex min-h-[52px] w-full">Proceed to Checkout <ArrowRight size={15} /></Link>
+          <Link href="/checkout" className="gold-btn mt-6 flex min-h-[52px] w-full">Checkout · Pay on delivery <ArrowRight size={15} /></Link>
         <Link href="/store" className="mt-3 flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-[var(--line)] text-sm font-bold text-[var(--foreground)] hover:bg-[var(--gray)]"><ArrowLeft size={14} /> Continue Shopping</Link>
         <div className="mt-5 grid grid-cols-2 gap-2">
           <div className="detail-trust"><ShieldCheck size={14} /><span>Secure checkout</span></div>

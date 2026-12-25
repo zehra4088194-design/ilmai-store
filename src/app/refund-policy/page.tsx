@@ -42,9 +42,8 @@ export default function RefundPolicyPage() {
 
           <h2>How refunds are paid</h2>
           <p>
-            A refund always goes back the way you paid: card payments (via Safepay) are refunded to the same card;
-            JazzCash payments are refunded to the same wallet, coordinated with our support team over WhatsApp/email
-            since those payments are verified manually.
+            For a cash on delivery refund, contact our support team with your order number to arrange repayment.
+            Refunds for earlier prepaid orders go back to the original payment method.
           </p>
 
           <h2>Order cancellations</h2>
