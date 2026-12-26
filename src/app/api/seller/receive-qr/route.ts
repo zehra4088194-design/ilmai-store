@@ -26,7 +26,7 @@ export async function POST(request: NextRequest) {
     });
     if(error) throw error;
     if(data!=="ok") return NextResponse.json({error:data==="limit"?"QR allowance exhausted. Contact admin.":data==="expired"?"QR plan expired. Contact admin.":"Check your access and refresh."},{status:403});
-    return NextResponse.json({qrDataUrl,account,kind,amount:input.amount},{headers:{"Cache-Control":"no-store"}});
+    return NextResponse.json({qrDataUrl,account,kind,merchant:result.merchant,amount:input.amount},{headers:{"Cache-Control":"no-store"}});
   } catch(error) {
     if (isAppError(error)) return NextResponse.json({error:error.publicMessage},{status:error.statusCode});
     return NextResponse.json({error:"QR unavailable. Retry the same request."},{status:500});
