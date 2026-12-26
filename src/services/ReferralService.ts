@@ -1,39 +1,14 @@
 import "server-only";
+import {ensureReferralCode} from "@/lib/referral-code";
 import { randomBytes } from "node:crypto";
 import { createSupabaseAdminClient } from "@/lib/supabase/server-admin";
 import { EmailService } from "./EmailService";
 import { logger } from "@/lib/logger";
 
-function generateCode(): string {
-  // 6 chars, uppercase alnum, human-typeable — collision retried below.
-  return randomBytes(4).toString("hex").toUpperCase().slice(0, 6);
-}
-
 export const ReferralService = {
   /** Every signed-in user gets a stable personal code, created lazily on first visit to the "Refer a friend" card. */
   async getOrCreateCode(userId: string): Promise<string> {
-    const db = createSupabaseAdminClient();
-    const { data: existing } = await db.from("referral_codes").select("code").eq("user_id", userId).maybeSingle();
-    if (existing) return existing.code;
-    for (let attempt = 0; attempt < 5; attempt++) {
-      const code = generateCode();
-      const { data, error } = await db.from("referral_codes").insert({ user_id: userId, code }).select("code").maybeSingle();
-      if (data) return data.code;
-      if (error?.code === "23505") {
-        // Unique violation — either this user's row (primary key on
-        // user_id) was just created by a concurrent request, in which
-        // case it now exists and we should return it, or the random code
-        // itself collided, in which case retrying with a fresh one is the
-        // fix. Re-check for the user's row first so a concurrent race
-        // doesn't loop uselessly against a PK conflict a new code can
-        // never resolve.
-        const { data: raced } = await db.from("referral_codes").select("code").eq("user_id", userId).maybeSingle();
-        if (raced) return raced.code;
-        continue;
-      }
-      throw new Error(error?.message ?? "Referral code could not be created.");
-    }
-    throw new Error("Referral code could not be created.");
+    return ensureReferralCode(createSupabaseAdminClient(),userId);
   },
 
   async countConversions(userId: string): Promise<number> {
@@ -62,7 +37,7 @@ export const ReferralService = {
       const { data: existingConversion } = await db.from("referral_conversions").select("id").eq("referred_user_id", referredUserId).maybeSingle();
       if (existingConversion) return; // only the referred user's first paid order counts
 
-      const couponCode = `REF-${generateCode()}`;
+      const couponCode = `REF-${randomBytes(3).toString("hex").toUpperCase()}`;
       const { error: couponError } = await db.from("coupons").insert({
         code: couponCode,
         discount_type: "percentage",
