@@ -1,5 +1,6 @@
 import { sellerApproved } from "@/lib/seller-review";
 import "server-only";
+import {expired} from "@/lib/seller-plan";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { createSupabaseAdminClient } from "@/lib/supabase/server-admin";
 import { AuthenticationError, AuthorizationError } from "@/lib/errors";
@@ -64,7 +65,7 @@ export async function requireUser(): Promise<{ userId: string; email: string | n
  * `sellerId` and scopes its query to it), never anyone else's. Full,
  * unscoped control over every product/order/etc. stays admin-only.
  */
-export async function requireSeller(): Promise<{ sellerId: string; businessName: string | null; status: string }> {
+export async function requireSeller(allowExistingDeliveries=false): Promise<{ sellerId: string; businessName: string | null; status: string }> {
   const supabase = await createSupabaseServerClient();
   const {
     data: { user },
@@ -77,14 +78,14 @@ export async function requireSeller(): Promise<{ sellerId: string; businessName:
   const adminClient = createSupabaseAdminClient();
   const { data: sellerRow } = await adminClient
     .from("sellers")
-    .select("id, business_name, status")
+    .select("id, business_name, status,seller_expires_at")
     .eq("id", user.id)
     .maybeSingle();
 
   if (!sellerRow) {
     throw new AuthorizationError("Seller access required.");
   }
-  if (!sellerApproved(sellerRow.status)) {
+  if (!sellerApproved(sellerRow.status) || (!allowExistingDeliveries && expired(sellerRow.seller_expires_at))) {
     throw new AuthorizationError("An active, approved seller account is required.");
   }
 

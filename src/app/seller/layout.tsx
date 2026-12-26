@@ -6,7 +6,7 @@ export const dynamic = "force-dynamic";
 const navigation = [["Overview", "/seller"], ["Products", "/seller/products"], ["Deliveries", "/seller/orders"], ["Receive payment", "/seller/receive"]] as const;
 
 export default async function SellerLayout({ children }: { children: React.ReactNode }) {
-  const seller = await requireSeller();
+  const seller = await requireSeller(true);
   return (
     <div className="min-h-screen bg-[#F1F5F9] text-[#0B1D3A]">
       <aside className="fixed inset-y-0 left-0 hidden w-64 border-r bg-[#0B1D3A] p-6 text-white lg:block">

@@ -32,7 +32,7 @@ export default async function SellerOverviewPage() {
       <Link href="/seller/receive" className="mt-6 flex flex-wrap items-center justify-between gap-4 rounded-3xl border border-[#0F766E]/20 bg-white p-5 shadow-sm">
         <span>
           <span className="flex items-center gap-2 text-xs font-black uppercase tracking-[.14em] text-[#0F766E]"><QrCode size={14} /> Counter QR</span>
-          <span className="mt-1 block text-lg font-black">Apna number lagao, price likho, payment QR foran ban jayega.</span>
+          <span className="mt-1 block text-lg font-black">Generate a QR and check your remaining allowance.</span>
         </span>
         <span className="rounded-full bg-[#0B1D3A] px-4 py-2 text-sm font-bold text-white">Open</span>
       </Link>
