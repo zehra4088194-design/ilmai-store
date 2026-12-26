@@ -1,15 +1,17 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Check, Clipboard, Gift } from "lucide-react";
 
 export function ReferralCard({ code, conversionCount }: { code: string; conversionCount: number }) {
   const [copied, setCopied] = useState(false);
-  const link = typeof window !== "undefined" ? `${window.location.origin}/signup?ref=${code}` : `/signup?ref=${code}`;
+  const [origin,setOrigin] = useState("");
+  useEffect(() => { setOrigin(window.location.origin); }, []);
+  const link = `${origin}/signup?ref=${code}`;
 
   async function copy() {
     try {
-      await navigator.clipboard.writeText(link);
+      await navigator.clipboard.writeText(new URL(link,window.location.origin).href);
       setCopied(true);
       window.setTimeout(() => setCopied(false), 1800);
     } catch {

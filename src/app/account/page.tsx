@@ -1,3 +1,4 @@
+import {logger} from "@/lib/logger";
 import { SellerService } from "@/services/SellerService";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -50,12 +51,17 @@ export default async function AccountPage() {
   const shopkeeper = user ? await ShopkeeperService.getForUser(user.id) : null;
   if (!role && !shopkeeper) redirect("/choose-account?redirect=%2Faccount");
 
-  const [orders, wishlistProducts, addresses, referralCode, referralConversions] = await Promise.all([
+  const [orders, wishlistProducts, addresses, referral] = await Promise.all([
     OrderService.listForUser(userId),
     WishlistService.list(userId),
     CustomerService.listAddresses(userId),
-    ReferralService.getOrCreateCode(userId),
-    ReferralService.countConversions(userId),
+    Promise.all([
+      ReferralService.getOrCreateCode(userId),
+      ReferralService.countConversions(userId),
+    ]).catch(() => {
+      logger.warn("account.referral_unavailable");
+      return null;
+    }),
   ]);
 
   return (
@@ -123,7 +129,9 @@ export default async function AccountPage() {
         <div className="mt-10 grid gap-6">
           <WishlistSection initialProducts={wishlistProducts} />
           <AddressBook initialAddresses={addresses} />
-          <ReferralCard code={referralCode} conversionCount={referralConversions} />
+          {referral ? <ReferralCard code={referral[0]} conversionCount={referral[1]} /> : (
+            <p className="rounded-2xl bg-white p-6">Your referral link is temporarily unavailable. Try again later.</p>
+          )}
           <AccountPrivacyActions />
         </div>
       </div>
