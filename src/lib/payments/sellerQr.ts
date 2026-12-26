@@ -1,7 +1,9 @@
+import {readBusinessQr} from "./merchantQr";
 import {z} from "zod";
 import {crc16CCITT} from "./paymentQr";
 
 export const sellerQrSchema=z.object({
+  businessPayload:z.string().min(1).max(2048).optional(),
   requestId:z.string().uuid(),
   provider:z.enum(["bank","jazzcash","easypaisa"]),
   amount:z.number().int().min(1).max(9999999999),
@@ -23,6 +25,12 @@ export function validateIban(input:string){
 export function prepareQr(input:z.infer<typeof sellerQrSchema>){
   const {provider,amount}=input;
   const account=validateIban(input.iban);
+  if(input.businessPayload!==undefined){
+    const business=readBusinessQr(input.businessPayload);
+    if(provider!=="jazzcash"||business.account!==account) throw Error("Receiving IBAN does not match the business QR.");
+    if(business.amount!==amount) throw Error("Amount mismatch. Generate a fresh QR in JazzCash Business for this amount.");
+    return {kind:"jazzcash",account,merchant:business.merchant,payload:input.businessPayload};
+  }
   const code=account.slice(4,8);
   if(provider==="jazzcash" && code!=="JCMA") throw Error("Use the IBAN from your JazzCash account.");
   if(provider==="easypaisa" && code!=="TMFB") throw Error("Use the IBAN from your Easypaisa account.");
