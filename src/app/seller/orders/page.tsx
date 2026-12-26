@@ -6,7 +6,7 @@ import { formatMoney } from "@/lib/pricing";
 
 async function save(data: FormData) {
   "use server";
-  const {sellerId}=await requireSeller();
+  const {sellerId}=await requireSeller(true);
   const ok=await OrderService.dispatchSellerParcel(sellerId,String(data.get("id")),
     {carrier:data.get("carrier"),tracking:data.get("tracking")},data.get("action")==="deliver");
   revalidatePath("/seller/orders");
@@ -14,7 +14,7 @@ async function save(data: FormData) {
 }
 
 export default async function Deliveries({searchParams}:{searchParams:Promise<{retry?:string;saved?:string}>}) {
-  const {sellerId}=await requireSeller();
+  const {sellerId}=await requireSeller(true);
   const orders=await OrderService.sellerDeliveries(sellerId);
   const query=await searchParams;
   return <main className="mx-auto max-w-4xl space-y-5 p-6 lg:p-10">

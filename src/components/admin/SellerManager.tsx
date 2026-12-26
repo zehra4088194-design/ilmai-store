@@ -1,5 +1,6 @@
 "use client";
 
+import { PlanFields, SellerPlanRow, readPlan } from "./QrPlan";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
@@ -14,7 +15,7 @@ export function SellerManager({ sellers }: { sellers: SellerAccount[] }) {
   const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
 
-  async function handleAdd(e: React.FormEvent) {
+  async function handleAdd(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setCreating(true);
     setError(null);
@@ -22,7 +23,7 @@ export function SellerManager({ sellers }: { sellers: SellerAccount[] }) {
       const res = await fetch("/api/admin/sellers", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: email.trim(), businessName: businessName.trim() || undefined }),
+        body: JSON.stringify({ plan:readPlan(e.currentTarget), email: email.trim(), businessName: businessName.trim() || undefined }),
       });
       const body = await res.json();
       if (!res.ok) throw new Error(body.error ?? "Seller could not be added.");
@@ -68,6 +69,7 @@ export function SellerManager({ sellers }: { sellers: SellerAccount[] }) {
       <form onSubmit={handleAdd} className="rounded-3xl border bg-white p-6 shadow-sm lg:p-8">
         <p className="text-xs font-bold uppercase tracking-[.2em] text-[#0F766E]">Add a seller</p>
         <p className="mt-1 text-sm text-[#64748B]">They must have already signed up on the store with this email — this doesn&apos;t create a new account, only grants seller access to an existing one.</p>
+        <PlanFields/>
         <div className="mt-4 grid gap-4 lg:grid-cols-[1.4fr_1fr_auto]">
           <input required type="email" placeholder="seller@example.com" value={email} onChange={(e) => setEmail(e.target.value)} className="rounded-xl border px-4 py-3 text-sm" />
           <input placeholder="Business name (optional)" value={businessName} onChange={(e) => setBusinessName(e.target.value)} className="rounded-xl border px-4 py-3 text-sm" />
@@ -90,7 +92,6 @@ export function SellerManager({ sellers }: { sellers: SellerAccount[] }) {
             <span className={seller.status === "active" ? "font-bold text-[#0F766E]" : "text-[#64748B]"}>{seller.status}</span>
             <div className="flex items-center gap-1">
               {seller.status === "pending" || seller.status === "rejected" ? <>
-                <button className="rounded-xl bg-teal-700 px-3 py-2 font-bold text-white" disabled={!!busyId} onClick={()=>toggleStatus(seller,"active")}>Approve</button>
                 {seller.status === "pending" && <button className="rounded-xl border border-red-200 px-3 py-2 font-bold text-red-700" disabled={!!busyId} onClick={()=>toggleStatus(seller,"rejected")}>Reject</button>}
               </> : <>
               <Link href={`/admin/sellers/${seller.id}/payouts`} title="Payouts & commission" className="grid h-10 w-10 place-items-center rounded-lg text-[#64748B] hover:bg-[#F1F5F9] hover:text-[#0F766E]">
@@ -104,6 +105,8 @@ export function SellerManager({ sellers }: { sellers: SellerAccount[] }) {
               </button>
             </>}
             </div>
+            {seller.status!=="suspended" && <SellerPlanRow key={seller.qrCycle+seller.status} seller={seller}/>}
+            <Link className="col-span-full font-bold text-teal-800" href={`/admin/sellers/${seller.id}/qr`}>QR history →</Link>
           </div>
         ))}
         {!sellers.length && <p className="p-10 text-center text-[#64748B]">No sellers yet.</p>}

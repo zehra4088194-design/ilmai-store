@@ -1,3 +1,4 @@
+import {expired} from "@/lib/seller-plan";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
@@ -6,8 +7,9 @@ import { createSupabaseAdminClient } from "@/lib/supabase/server-admin";
 export default async function RequestStatus() {
   const {data:{user}} = await (await createSupabaseServerClient()).auth.getUser();
   if (!user) redirect("/login?redirect=/seller");
-  const {data,error} = await createSupabaseAdminClient().from("sellers").select("status").eq("id",user.id).maybeSingle();
+  const {data,error} = await createSupabaseAdminClient().from("sellers").select("status,seller_expires_at").eq("id",user.id).maybeSingle();
   if (error) throw error;
+  if (data?.status === "active" && expired(data.seller_expires_at)) return <main className="mx-auto max-w-lg py-20"><h1 className="mb-4 text-2xl font-bold">Seller plan expired</h1>Contact admin to renew. <Link href="/seller/orders" className="underline">Manage existing deliveries</Link></main>;
   if (data?.status === "active") redirect("/seller");
   const [title,message] = data?.status === "pending"
     ? ["Seller request pending", "An admin will review your request. Once approved, you can submit products for review and manage your deliveries."]

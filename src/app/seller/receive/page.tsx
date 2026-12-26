@@ -1,34 +1,24 @@
-import { redirect } from "next/navigation";
-import { requireSeller } from "@/lib/auth/seller-page";
-import { AuthenticationError } from "@/lib/errors";
-import { createSupabaseServerClient } from "@/lib/supabase/server";
+import {requireSeller} from "@/lib/auth/seller-page";
+import {SellerService} from "@/services/SellerService";
+import {SellerReceiveQr} from "@/components/seller/receive-qr";
+import {QrHistory} from "@/components/seller/QrHistory";
+import {displayDate,expired} from "@/lib/seller-plan";
 import { AccountRoleService } from "@/services/AccountRoleService";
-import { SellerReceiveQr } from "@/components/seller/receive-qr";
+import { createSupabaseServerClient } from "@/lib/supabase/server";
 
-export const dynamic = "force-dynamic";
-
-export default async function SellerReceivePage() {
-  try {
-    await requireSeller();
-  } catch (error) {
-    if (error instanceof AuthenticationError) redirect("/login?redirect=/seller/receive");
-    throw error;
-  }
-
-  const supabase = await createSupabaseServerClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  const mobile = user ? AccountRoleService.readPayoutMobile(user) : "";
-
-  return (
-    <main className="mx-auto max-w-6xl p-6 lg:p-10">
-      <p className="text-xs font-bold uppercase tracking-[.2em] text-[#0F766E]">Seller hub</p>
-      <h1 className="display-font mt-2 text-4xl sm:text-5xl">Receive payment.</h1>
-      <p className="mt-3 max-w-2xl text-[#64748B]">Products jaisi baqi seller options wahin hain. Yeh naya option counter ke liye hai: number lagao, price likho, QR aa jayega.</p>
-      <div className="mt-8">
-        <SellerReceiveQr initialMobile={mobile} />
-      </div>
-    </main>
-  );
+export const dynamic="force-dynamic";
+export default async function SellerReceivePage(){
+  const {sellerId}=await requireSeller();
+  const seller=await SellerService.getOwnProfile(sellerId);
+  const {data:{user}}=await (await createSupabaseServerClient()).auth.getUser();
+  const remaining=seller.qrLimit===null?null:Math.max(0,seller.qrLimit-seller.qrUsed);
+  return <main className="mx-auto max-w-5xl space-y-5 p-6 lg:p-10">
+    <h1 className="display-font text-4xl">Receive payment</h1>
+    <section className="flex flex-wrap justify-between gap-4 rounded-2xl bg-[#0B1D3A] p-5 text-white">
+      <strong>Used {seller.qrUsed} · Remaining {remaining??"Unlimited"}</strong>
+      <span>QR access · {displayDate(seller.qrExpires)}</span>
+    </section>
+    <SellerReceiveQr initialMobile={user?AccountRoleService.readPayoutMobile(user):""} blocked={expired(seller.qrExpires)||remaining===0}/>
+    <QrHistory id={sellerId}/>
+  </main>;
 }

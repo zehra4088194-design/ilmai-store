@@ -3,9 +3,11 @@ import { requireAdmin } from "@/lib/auth/admin";
 import { SellerService } from "@/services/SellerService";
 import { isAppError, parseOrThrow } from "@/lib/errors";
 import { logger } from "@/lib/logger";
+import { planSchema } from "@/lib/seller-plan";
 import { z } from "zod";
 
 const addSellerSchema = z.object({
+  plan:planSchema.optional(),
   email: z.string().email(),
   businessName: z.string().trim().max(160).optional(),
 });
@@ -26,7 +28,7 @@ export async function POST(request: NextRequest) {
   try {
     await requireAdmin();
     const body = parseOrThrow(addSellerSchema, await request.json());
-    const seller = await SellerService.adminAddSellerByEmail(body.email, body.businessName);
+    const seller = await SellerService.adminAddSellerByEmail(body.email, body.businessName,body.plan);
     return NextResponse.json(seller, { status: 201 });
   } catch (err) {
     if (isAppError(err)) return NextResponse.json({ error: err.publicMessage }, { status: err.statusCode });

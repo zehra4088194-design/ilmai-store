@@ -1,4 +1,5 @@
 import "server-only";
+import {expired} from "@/lib/seller-plan";
 import { adTargetingMetadata } from "@/lib/ad-filters";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { createSupabaseAdminClient } from "@/lib/supabase/server-admin";
@@ -277,8 +278,8 @@ export const ProductService = {
     if (previous.error || !previous.data) throw new NotFoundError("Product not found.");
 
     if (previous.data.seller_id && fields.status === "published") {
-      const owner = await db.from("sellers").select("id").eq("id",previous.data.seller_id).eq("status","active").maybeSingle();
-      if (owner.error || !owner.data) throw new ValidationError("Approve this seller before publishing.");
+      const owner = await db.from("sellers").select("id,seller_expires_at").eq("id",previous.data.seller_id).eq("status","active").maybeSingle();
+      if (owner.error || !owner.data || expired(owner.data.seller_expires_at)) throw new ValidationError("Approve this seller before publishing.");
     }
     const update: Raw = { metadata: { ...previous.data.metadata, ...adTargetingMetadata({ adFilters, adAudience, adCategory, adGradeLevel }), ...(previous.data.seller_id ? {fulfillment_mode:"seller"} : fulfillmentMode ? { fulfillment_mode: fulfillmentMode } : {}) } };
     for (const [key, value] of Object.entries(fields)) if (value !== undefined) update[key.replace(/[A-Z]/g, (m) => `_${m.toLowerCase()}`)] = value;

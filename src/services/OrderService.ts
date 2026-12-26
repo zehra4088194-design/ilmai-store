@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import "server-only";
+import {expired} from "@/lib/seller-plan";
 import { sellerParcel, shipments, courierReply } from "@/lib/dispatch";
 import { canCollect, pakistaniMobile } from "@/lib/cod";
 import { randomInt } from "node:crypto";
@@ -144,7 +145,7 @@ export const OrderService = {
 
     // Resolve ownership from the published catalogue, never from checkout input.
     const productIds = [...new Set(cart.items.map(item=>item.productId))];
-    const catalog = await db.from("products").select("id,seller_id,product_type,metadata,sellers(status)")
+    const catalog = await db.from("products").select("id,seller_id,product_type,metadata,sellers(status,seller_expires_at)")
       .in("id",productIds).eq("status","published");
     if (catalog.error || catalog.data.length !== productIds.length)
       throw new ValidationError("An item is no longer available. Refresh your cart.");
@@ -152,7 +153,7 @@ export const OrderService = {
     const localVariants:string[] = [];
     for (const item of cart.items) {
       const product: Raw | undefined = catalog.data.find(p=>p.id===item.productId);
-      if (!product || product.product_type!==item.productType || (product.seller_id && product.sellers?.status!=="active"))
+      if (!product || product.product_type!==item.productType || (product.seller_id && (product.sellers?.status!=="active" || expired(product.sellers.seller_expires_at))))
         throw new ValidationError("An item is unavailable. Refresh your cart.");
       if (!["book","physical"].includes(item.productType)) continue;
       if (product.seller_id) sellerProducts[product.id]=product.seller_id;
