@@ -85,8 +85,8 @@ export const AccountRoleService = {
     }
   },
 
-  async savePayoutMobile(userId: string, mobile: string): Promise<void> {
-    await writeAppMetadata(userId, { payout_mobile: mobile });
+  async savePayoutMobile(userId: string, mobile: string, prefix:string): Promise<void> {
+    await writeAppMetadata(userId, { payout_mobile: mobile, jazzcash_prefix:prefix });
   },
 
   /**
