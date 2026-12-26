@@ -11,18 +11,26 @@ test("Raast QR uses the actual IBAN, correct TLV lengths and CRC",()=>{
   assert.ok(verifyCRC(qr.payload));
   assert.throws(()=>validateIban(DEFAULT_JAZZCASH_MERCHANT_ID.replace("53","54")));
   assert.throws(()=>prepareQr({...base,provider:"bank",bank:"HABB",iban:DEFAULT_JAZZCASH_MERCHANT_ID}));
-  assert.throws(()=>prepareQr({...base,provider:"bank"}));
+  assert.throws(()=>prepareQr({...base,provider:"bank",iban:""}));
 });
-test("number-only wallet QR never invents an IBAN for other accounts",()=>{
-  for(const provider of ["easypaisa","jazzcash"] as const){
-    const result=prepareQr({...base,provider,mobile:"+92 300 0000000"});
-    assert.equal(result.kind,"details");
-    assert.ok(result.payload.includes("03000000000"));
-    assert.ok(!result.payload.includes(DEFAULT_JAZZCASH_MERCHANT_ID));
-    assert.throws(()=>prepareQr({...base,provider,mobile:"123"}));
+test("wallet and bank QRs carry the selected account and amount without a manual fallback",()=>{
+  const accounts={jazzcash:"PK19JCMA0000000000000123",easypaisa:"PK55TMFB0000000000000123",bank:"PK97HABB0000000000000123"};
+  for(const provider of ["easypaisa","jazzcash","bank"] as const){
+    const iban=accounts[provider];
+    for(const amount of [1,1109,9999999999]){
+      const qr=prepareQr(sellerQrSchema.parse({...base,provider,amount,iban,bank:provider==="bank"?"HABB":undefined}));
+      assert.equal(qr.kind,"raast");
+      assert.equal(qr.account,iban);
+      assert.equal(qr.payload.slice(0,-4),"0002020102120202300424"+iban+"05"+String(String(amount).length).padStart(2,"0")+amount+"1004");
+      assert.ok(verifyCRC(qr.payload));
+    }
+    assert.equal(sellerQrSchema.safeParse({...base,provider,mobile:"03000000000"}).success,false);
+    assert.throws(()=>prepareQr({...base,provider,iban:""}));
+    assert.equal(sellerQrSchema.safeParse({...base,provider,iban,amount:0}).success,false);
+    if(provider!=="bank") assert.throws(()=>prepareQr({...base,provider,iban:accounts.bank}));
   }
-  assert.equal(prepareQr({...base,provider:"jazzcash",mobile:"0"+DEFAULT_JAZZCASH_MERCHANT_ID.slice(-10)}).kind,"jazzcash");
-  assert.equal(sellerQrSchema.safeParse({...base,amount:0,provider:"bank"}).success,false);
+  assert.throws(()=>prepareQr({...base,provider:"jazzcash",iban:accounts.easypaisa}));
+  assert.throws(()=>prepareQr({...base,provider:"easypaisa",iban:accounts.jazzcash}));
 });
 test("Pakistan calendar month clamps Jan 31 to Feb end and leap-year annual expiry",()=>{
   const monthly=planFields({term:"month",limit:10,scope:"seller"},new Date("2026-01-30T20:00:00Z"));
