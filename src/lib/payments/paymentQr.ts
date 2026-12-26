@@ -11,8 +11,7 @@ import QRCode from "qrcode";
 // the tag structure unchanged; shopkeeper QR calls may substitute only the
 // exact JazzCash-issued merchant identifier and the amount/expiry fields.
 //
-// Seller counter QR builds that same merchant identifier from a Pakistani
-// mobile: PK53JCMA300392 + the 10-digit number without the leading 0.
+// This prefix belongs only to the confirmed account below.
 // 03001088194 -> PK53JCMA3003923001088194, which is the scanner-confirmed id.
 
 export const DEFAULT_JAZZCASH_MERCHANT_ID = "PK53JCMA3003923001088194";
@@ -25,25 +24,19 @@ function validateMerchantIdentifier(identifier: string): string {
   return identifier;
 }
 
-/**
- * Pakistani mobile -> the JazzCash merchant id used by the known-working QR.
- * Accepts 03XXXXXXXXX, 3XXXXXXXXX, 92 3XXXXXXXXX, and light punctuation.
- */
-export function jazzcashMerchantIdFromMobile(mobile: string): string {
-  const digits = mobile.replace(/\D/g, "");
-  let national = digits;
-  if (national.startsWith("92") && national.length === 12) national = national.slice(2);
-  if (national.startsWith("0") && national.length === 11) national = national.slice(1);
-  if (!/^3\d{9}$/.test(national)) {
-    throw new Error("Enter a Pakistani mobile number, like 03XXXXXXXXX");
-  }
-  return validateMerchantIdentifier(`${JAZZCASH_MSISDN_PREFIX}${national}`);
+export function formatPkMobile(mobile:string):string {
+  if (!/^\+?[0-9 ()-]+$/.test(mobile)) throw Error("Enter your JazzCash mobile number.");
+  let national=mobile.replace(/\D/g,"");
+  if(national.length===12 && national.startsWith("92")) national=national.slice(2);
+  if(national.length===11 && national.startsWith("0")) national=national.slice(1);
+  if(!/^3\d{9}$/.test(national)) throw Error("Enter a Pakistani mobile number like 03XXXXXXXXX.");
+  return "0"+national;
 }
 
-/** Canonical display form 03XXXXXXXXX. */
-export function formatPkMobile(mobile: string): string {
-  const merchantId = jazzcashMerchantIdFromMobile(mobile);
-  return `0${merchantId.slice(JAZZCASH_MSISDN_PREFIX.length)}`;
+export function jazzcashMerchantIdFromMobile(mobile:string):string {
+  if(formatPkMobile(mobile).slice(1)!==DEFAULT_JAZZCASH_MERCHANT_ID.slice(-10))
+    throw Error("Confirm your own JazzCash IBAN once.");
+  return DEFAULT_JAZZCASH_MERCHANT_ID;
 }
 
 /** CRC-16/CCITT-FALSE - the exact algorithm the known-working QR was signed with. */

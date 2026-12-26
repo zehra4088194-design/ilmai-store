@@ -12,6 +12,14 @@ export function GoogleSignInButton({ redirectTo }: { redirectTo: string }) {
     setError(null);
     setLoading(true);
     try {
+      // Supabase otherwise redirects disabled providers to a raw JSON error.
+      const settings = await fetch(new URL("/auth/v1/settings", process.env.NEXT_PUBLIC_SUPABASE_URL!), {
+        headers: { apikey: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY! },
+        cache: "no-store", signal: AbortSignal.timeout(5000)
+      }).then(r=>r.ok ? r.json() : null).catch(()=>null);
+      if (settings?.external?.google === false) {
+        throw new Error("Google sign-in is unavailable. Please use email to continue.");
+      }
       const next = `/choose-account?redirect=${encodeURIComponent(redirectTo || "/account")}`;
       const callback = new URL("/auth/callback", window.location.origin);
       callback.searchParams.set("next", next);

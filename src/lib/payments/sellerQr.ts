@@ -1,6 +1,6 @@
 import {readBusinessQr} from "./merchantQr";
 import {z} from "zod";
-import {crc16CCITT} from "./paymentQr";
+import {formatPkMobile,generatePaymentPayload,jazzcashMerchantIdFromMobile,crc16CCITT} from "./paymentQr";
 
 export const sellerQrSchema=z.object({
   businessPayload:z.string().min(1).max(2048).optional(),
@@ -38,4 +38,20 @@ export function prepareQr(input:z.infer<typeof sellerQrSchema>){
   // SBP interoperable P2P QR, dynamic amount, Raast scheme 30.
   const body="0002020102120202300424"+account+"05"+String(String(amount).length).padStart(2,"0")+amount+"1004";
   return {kind:"raast",account,payload:body+crc16CCITT(body)};
+}
+
+export const counterSchema=z.object({
+  requestId:z.string().uuid(), mobile:z.string().min(1).max(24),
+  amount:z.number().int().min(1).max(9999999999),
+  iban:z.string().max(40).optional()
+}).strict();
+
+export function counterQr(input:z.infer<typeof counterSchema>,saved?:{mobile:string;prefix:string},date?:Date){
+  const mobile=formatPkMobile(input.mobile);
+  const digits=mobile.slice(1);
+  const candidate=input.iban?.trim() || (saved?.mobile===mobile && saved.prefix ? saved.prefix+digits : "");
+  const account=candidate?validateIban(candidate):jazzcashMerchantIdFromMobile(mobile);
+  if(account.slice(4,8)!=="JCMA"||!account.endsWith(digits))
+    throw Error("Use a JazzCash IBAN ending in your 10 mobile digits (without the first zero).");
+  return {mobile,account,payload:generatePaymentPayload(input.amount,date,account)};
 }
