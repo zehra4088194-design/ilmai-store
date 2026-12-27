@@ -1,3 +1,4 @@
+import { mobileCallback } from "@/lib/auth/mobile";
 import { NextRequest } from "next/server";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { safeRedirect } from "@/lib/auth/safe-redirect";
@@ -19,6 +20,12 @@ import { AccountRoleService, safeStorePath } from "@/services/AccountRoleService
 export async function GET(request: NextRequest) {
   const code = request.nextUrl.searchParams.get("code");
   const next = request.nextUrl.searchParams.get("next");
+  const mobile = mobileCallback(next, code);
+  if (mobile) {
+    return new Response(null, { status: 302, headers: {
+      Location: mobile, "Cache-Control": "no-store", "Referrer-Policy": "no-referrer",
+    } });
+  }
   const destination = safeStorePath(next,"/auth/reset-password");
 
   if (!code) return safeRedirect(destination);
