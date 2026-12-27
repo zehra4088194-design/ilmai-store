@@ -36,7 +36,7 @@ export const checkoutSchema = z.object({
   billingAddress: addressSchema.optional(),
   couponCode: z.string().max(40).optional(),
   customerNote: z.string().max(1000).optional(),
-  recaptchaToken: z.string().optional(),
+  turnstileToken: z.string().max(2048).optional(),
 });
 
 export const manualPaymentProofSchema = z.object({

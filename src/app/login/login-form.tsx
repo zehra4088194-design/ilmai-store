@@ -1,5 +1,6 @@
 "use client";
 
+import { getTurnstileToken } from "@/lib/recaptcha-client";
 import { useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
@@ -22,7 +23,7 @@ export function LoginForm() {
     setLoading(true);
     try {
       const supabase = createSupabaseBrowserClient();
-      const { error: signInError } = await supabase.auth.signInWithPassword({ email, password });
+      const { error: signInError } = await supabase.auth.signInWithPassword({ email, password, options: { captchaToken: await getTurnstileToken("login") } });
       if (signInError) throw new Error(signInError.message);
       await fetch("/api/cart/merge", { method: "POST" }).catch(() => {});
       try {

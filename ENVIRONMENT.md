@@ -81,23 +81,14 @@ checkout + webhook round-trip before sending live traffic.
 | `ADMIN_NOTIFICATION_EMAIL` | server | Where new-order/admin alerts get sent |
 | `NEXT_PUBLIC_DEFAULT_CURRENCY` | public | Default storefront currency, e.g. `PKR` |
 
-## Bot/fraud protection (Google reCAPTCHA v3)
+## Cloudflare Turnstile
 
-| Var | Exposure | Purpose |
-|---|---|---|
-| `NEXT_PUBLIC_RECAPTCHA_SITE_KEY` | public | reCAPTCHA v3 site key — get one at https://www.google.com/recaptcha/admin (register `ilmai.store`, type "reCAPTCHA v3"). Required at build time for COD checkout (`/api/checkout/cod`). |
-| `RECAPTCHA_SECRET_KEY` | server | The matching secret key from the same reCAPTCHA admin console entry. |
-
-Production COD rejects missing tokens, failed Google verification, missing server secrets and mismatched actions. Set the public site key before building and the matching private key at runtime.
+Create a Managed widget for ilmai.store at https://dash.cloudflare.com/ under Turnstile.
+Set NEXT_PUBLIC_TURNSTILE_SITE_KEY before building and TURNSTILE_SECRET_KEY only on the web server at runtime.
+Production COD requires a fresh token, successful Siteverify, the checkout action and a Store hostname.
+Store email signup, login, resend and recovery pass tokens to Supabase. To enforce Auth CAPTCHA configure Turnstile with the matching secret under Authentication → Attack Protection after deployment. Verify Study handoff and existing clients before enforcing it.
 
 Set `TRUSTED_PROXY_HOPS` only after checking the actual reverse proxy chain. The value counts trusted appended X-Forwarded-For entries from the right. For example, use 1 if the only reachable ingress is one proxy that sets or appends its verified peer address. Block direct connections to the application port and verify every route has the same trust boundary. A zero or unset value groups callers into a shared rate-limit bucket. This affects other IP-limited routes too.
-
-To also protect **signup** (`/signup`), separately enable it in the Supabase
-dashboard: **Authentication → Attack Protection → CAPTCHA protection**,
-choose reCAPTCHA, and paste the same secret key there — the app already
-sends `options.captchaToken` on `supabase.auth.signUp()`
-(`src/app/signup/signup-form.tsx`), Supabase's own Auth server verifies it.
-This step can't be done from this repo/CLI — it's a Supabase project setting.
 
 ## ilmai.study account handoff
 

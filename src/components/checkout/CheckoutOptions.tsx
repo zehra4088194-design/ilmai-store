@@ -2,7 +2,7 @@
 
 import { useState, type FormEvent } from "react";
 import { Truck } from "lucide-react";
-import { getRecaptchaToken } from "@/lib/recaptcha-client";
+import { getTurnstileToken } from "@/lib/recaptcha-client";
 import { pakistaniMobile } from "@/lib/cod";
 import { computeShippingMinor, formatMoney, hasNotesItems, studyBasketDiscountMinor } from "@/lib/pricing";
 import type { Cart } from "@/types/domain";
@@ -34,11 +34,11 @@ export function CheckoutOptions({ cart }: { cart: Cart }) {
     setBusy(true);
     setError("");
     try {
-      const recaptchaToken = await getRecaptchaToken("checkout");
+      const turnstileToken = await getTurnstileToken("checkout");
       const response = await fetch("/api/checkout/cod", {
         method: "POST",
         headers: { "Content-Type": "application/json", "Idempotency-Key": reference },
-        body: JSON.stringify({ cartId: cart.id, customerEmail, customerPhone: phone, shippingAddress, recaptchaToken: recaptchaToken ?? undefined })
+        body: JSON.stringify({ cartId: cart.id, customerEmail, customerPhone: phone, shippingAddress, turnstileToken: turnstileToken ?? undefined })
       });
       const result = await response.json();
       if (!response.ok || !result.orderId) throw new Error(result.error || "Could not place order.");
