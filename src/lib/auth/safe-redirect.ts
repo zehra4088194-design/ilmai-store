@@ -1,3 +1,4 @@
+import {safeStorePath} from "./store-path";
 import { NextResponse } from "next/server";
 
 /**
@@ -8,6 +9,7 @@ import { NextResponse } from "next/server";
  * they actually requested, which stays correct under any proxy config.
  */
 export function safeRedirect(destination: string) {
+  destination=safeStorePath(destination,"/");
   const response = NextResponse.redirect(new URL(destination, "https://relative.invalid"));
   response.headers.set("Location", destination);
   return response;

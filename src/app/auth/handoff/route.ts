@@ -4,7 +4,7 @@ import { createSupabaseAdminClient } from "@/lib/supabase/server-admin";
 import { verifyStoreHandoffToken } from "@/lib/auth/handoff";
 import { safeRedirect } from "@/lib/auth/safe-redirect";
 import { logger } from "@/lib/logger";
-import { AccountRoleService } from "@/services/AccountRoleService";
+import { AccountRoleService, safeStorePath } from "@/services/AccountRoleService";
 
 /**
  * GET /auth/handoff — the landing point for ilmai.study's "Store" link
@@ -20,7 +20,7 @@ import { AccountRoleService } from "@/services/AccountRoleService";
 export async function GET(request: NextRequest) {
   const token = request.nextUrl.searchParams.get("token");
   const next = request.nextUrl.searchParams.get("next");
-  const destination = next && next.startsWith("/") && !next.startsWith("//") ? next : "/";
+  const destination = safeStorePath(next,"/");
 
   const payload = token ? verifyStoreHandoffToken(token) : null;
   if (!payload) {

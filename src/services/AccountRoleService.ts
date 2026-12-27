@@ -6,10 +6,8 @@ import { ShopkeeperService } from "@/services/ShopkeeperService";
 
 export type AccountRole = "buyer" | "seller";
 
-export function safeStorePath(value: string | null | undefined, fallback = "/account"): string {
-  if (!value || !value.startsWith("/") || value.startsWith("//") || value.includes("\\")) return fallback;
-  return value;
-}
+import {safeStorePath} from "@/lib/auth/store-path";
+export {safeStorePath};
 
 function readRole(user: User): AccountRole | null {
   const role = user.app_metadata?.account_role;
