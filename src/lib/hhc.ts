@@ -30,7 +30,7 @@ const variant = z.object({
   product_thumbnail:z.string().nullish()
 });
 export const productSchema = z.object({
-  id, name:z.string().trim().min(1), type:z.enum(["simple","variable"]),
+  id, slug:z.string().nullish(), name:z.string().trim().min(1), type:z.enum(["simple","variable"]),
   description:z.string().nullish(), wholesalePrice:z.coerce.number().nullish(),
   salePrice:z.coerce.number().nullish(), quantity, store_name:z.string().nullish(),
   stock_status_name:z.string().nullish(), product_thumbnail:z.string().nullish(),
@@ -40,7 +40,7 @@ export const productSchema = z.object({
 });
 export type Source = z.infer<typeof productSchema>;
 export type Mapping = {product_id:number; variation_id?:number};
-export type ImportInfo = {id:number; skus:Record<string,Mapping>; images:string[]; bulky:boolean};
+export type ImportInfo = {id:number;slug?:string;searchName?:string; skus:Record<string,Mapping>; images:string[]; bulky:boolean};
 export type HhcStatus = {state:"awaiting_admin"|"preparing"|"sending"|"booked"|"rejected"|"check"; ref:string; ids?:number[]; statuses?:string[]};
 
 export function options(p:Source) {
@@ -64,7 +64,7 @@ export function draft(p:Source,margin:number,delivery:number,bulky:boolean) {
     throw new ValidationError("No enabled HHC option with stock.");
   const images=[...new Set([p.product_thumbnail,...p.product_galleries??[],...p.variations?.map(v=>v.product_thumbnail)??[]]
     .filter((x):x is string=>!!x && /^https:\/\/[a-z0-9.-]+\//i.test(x) && !x.includes("\\")))].slice(0,10);
-  return {info:{id:p.id,skus,images,bulky},input:{
+  return {info:{id:p.id,skus,images,bulky,slug:p.slug??undefined,searchName:p.name.slice(0,150)},input:{
     slug:"hhc-"+p.id,title:p.name.slice(0,200),productType:"physical",status:"draft",
     description:(p.description??"").replace(/<[^>]*>/g," ").replace(/\s+/g," ").trim().slice(0,10000),
     basePriceMinor:variants[0]!.priceMinor,deliveryFeeMinor:delivery*100,variants

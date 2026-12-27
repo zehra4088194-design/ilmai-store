@@ -52,6 +52,9 @@ async function gelato(path: string, body?: unknown) {
     : "https://product.gelatoapis.com/v3/";
   return json(base + path, { "X-API-KEY": key }, body);
 }
+export async function readGelatoStock(products:string[]) {
+  return gelato("stock/region-availability",{products});
+}
 export async function catalogs() {
   return z
     .array(z.object({ catalogUid: uid, title: z.string() }))
@@ -163,7 +166,7 @@ export async function getProduct(
   let query = db().from("gelato_products").select("*").eq("id", id);
   if (published) query = query.eq("published", true);
   const { data, error } = await query.single();
-  if (error || !data) throw new PrintError("Product unavailable.");
+  if (error || !data || (published && data.stock_out)) throw new PrintError("Product unavailable.");
   return data;
 }
 export async function getOrder(

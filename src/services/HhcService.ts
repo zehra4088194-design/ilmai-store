@@ -5,6 +5,8 @@ import {cityCode,confirmedIds,parcel,productSchema,profilePath,verifiedProfiles,
 import type {Order} from "@/types/domain";
 import {createSupabaseAdminClient} from "@/lib/supabase/server-admin";
 
+import {hhcRecord, hhcQuantities} from "@/lib/supplier-stock";
+import type {ImportInfo} from "@/lib/hhc";
 const base="https://api.hhcdropshipping.com/api/dropshipper/open/";
 class Rejected extends ValidationError {}
 
@@ -26,6 +28,19 @@ async function request(path:string,body?:unknown):Promise<unknown>{
   if([403,422].includes(response.status)) throw new Rejected("HHC declined the request ("+response.status+"). Check activation, stock, city and price.");
   if(!response.ok) throw Error("HHC unavailable");
   return response.json();
+}
+
+export async function readHhcStock(source:ImportInfo,title:string,skus:string[]){
+  if(source.slug && /^[a-zA-Z0-9_-]+$/.test(source.slug)){
+    const record=hhcRecord(await request("product/slug/"+encodeURIComponent(source.slug)),source.id);
+    const quantities=hhcQuantities(record,source,skus);
+    if(quantities)return quantities;
+  }
+  // Older imports predate storage of the HHC slug. Require an exact ID match.
+  const search=(source.searchName||title).trim().slice(0,150);
+  if(!search)return;
+  const row=hhcRecord(await request(catalogPath(search,1)),source.id);
+  return hhcQuantities(row,source,skus);
 }
 
 export async function activate(){

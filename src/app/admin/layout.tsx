@@ -3,7 +3,7 @@ import { requireAdmin } from "@/lib/auth/admin";
 import { DashboardMobileNav } from "@/components/dashboard/DashboardMobileNav";
 
 export const dynamic = "force-dynamic";
-const navigation = [["Overview", "/admin"], ["Requests", "/admin/requests"], ["Gelato", "/admin/gelato"], ["Products", "/admin/products"], ["IlmAI Notes", "/admin/ilm-ai-notes"], ["Note Requests", "/admin/university-note-requests"], ["Inventory", "/admin/inventory"], ["Orders", "/admin/orders"], ["Payments", "/admin/payments"], ["Returns", "/admin/returns"], ["Categories", "/admin/categories"], ["Promotions & banners", "/admin/promotions"], ["Reviews", "/admin/reviews"], ["Sellers", "/admin/sellers"], ["Shopkeepers", "/admin/shopkeepers"], ["Audit log", "/admin/audit-log"], ["Settings", "/admin/settings"]] as const;
+const navigation = [["Overview", "/admin"], ["Requests", "/admin/requests"], ["Gelato", "/admin/gelato"], ["Products", "/admin/products"], ["IlmAI Notes", "/admin/ilm-ai-notes"], ["Note Requests", "/admin/university-note-requests"], ["Inventory", "/admin/inventory"], ["Supplier stock", "/admin/supplier-stock"], ["Orders", "/admin/orders"], ["Payments", "/admin/payments"], ["Returns", "/admin/returns"], ["Categories", "/admin/categories"], ["Promotions & banners", "/admin/promotions"], ["Reviews", "/admin/reviews"], ["Sellers", "/admin/sellers"], ["Shopkeepers", "/admin/shopkeepers"], ["Audit log", "/admin/audit-log"], ["Settings", "/admin/settings"]] as const;
 
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
   await requireAdmin();

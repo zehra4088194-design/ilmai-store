@@ -7,7 +7,7 @@ import type { PrintOrder } from "@/lib/gelato";
 const btn =
   "rounded-full bg-teal-800 px-6 py-3 text-sm font-bold text-white disabled:opacity-40";
 const money = (n: number) => "PKR " + (n / 100).toFixed(2);
-type Listing = { id: string; title: string; preview: string };
+type Listing = { id: string; title: string; soldOut:boolean; preview: string };
 type Receipt = {
   id: string;
   title: string;
@@ -124,7 +124,7 @@ export default function Shop({
                 alt={p.title}
               />
               <h2 className="text-xl font-bold">{p.title}</h2>
-              {signed ? (
+              {p.soldOut ? <p className="font-bold text-slate-600">Currently sold out</p> : signed ? (
                 <button
                   className={btn}
                   disabled={busy}

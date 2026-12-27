@@ -220,7 +220,7 @@ export const ProductService = {
   },
   async list(query: z.infer<typeof productListQuerySchema>): Promise<{ items: Product[]; total: number }> {
     const db = await createSupabaseServerClient();
-    let request = db.from("products").select(query.categorySlug ? selectFilteredByCategory : publicSelect, { count: "exact" }).eq("status", "published")
+    let request = db.from("products").select(query.categorySlug ? selectFilteredByCategory : publicSelect, { count: "exact" }).eq("status", "published").is("metadata->>supplier_hidden", null)
       // syncNotesProduct's "notes-<resourceId>" products stay published (so the one student who
       // ordered it can still open its direct link, pick a theme, and check out normally) but are
       // never meant to be a browsable storefront listing — this is the one place that excludes
@@ -270,7 +270,7 @@ export const ProductService = {
     let request = (await createSupabaseServerClient())
       .from("products")
       .select("slug, updated_at")
-      .eq("status", "published")
+      .eq("status", "published").is("metadata->>supplier_hidden", null)
       // Unlisted (see list()'s comment) — no reason to publish these one-off links in the sitemap.
       .not("slug", "like", "notes-%");
     if (!PHYSICAL_GOODS_ENABLED) request = request.not("product_type", "in", `(${PHYSICAL_PRODUCT_TYPES.join(",")})`);
@@ -280,7 +280,7 @@ export const ProductService = {
   },
 
   async getBySlug(slug: string): Promise<Product> {
-    const { data, error } = await (await createSupabaseServerClient()).from("products").select(publicSelect).eq("slug", slug).eq("status", "published").maybeSingle();
+    const { data, error } = await (await createSupabaseServerClient()).from("products").select(publicSelect).eq("slug", slug).eq("status", "published").is("metadata->>supplier_hidden", null).maybeSingle();
     if (error) throw new Error(error.message);
     if (!data) throw new NotFoundError("Product not found.");
     if (!PHYSICAL_GOODS_ENABLED && PHYSICAL_PRODUCT_TYPES.includes(data.product_type)) throw new NotFoundError("Product not found.");
