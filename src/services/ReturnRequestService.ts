@@ -51,7 +51,7 @@ export const ReturnRequestService = {
     const { data: row, error: readError } = await db.from("order_return_requests").select("order_id").eq("id", id).maybeSingle();
     if (readError) throw new Error(readError.message);
     if (!row) throw new NotFoundError("Return request not found.");
-    const { error } = await db.from("order_return_requests").update({ status, admin_note: adminNote ?? null, updated_at: new Date().toISOString() }).eq("id", id);
+    const { error } = await db.from("order_return_requests").update({ status, ...(adminNote === undefined ? {} : {admin_note: adminNote}), updated_at: new Date().toISOString() }).eq("id", id);
     if (error) throw new Error(error.message);
     if (status === "refunded") await OrderCompletionService.markRefunded(row.order_id);
   },

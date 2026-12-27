@@ -12,8 +12,9 @@ import { formatMoney } from "@/lib/pricing";
 
 export const dynamic = "force-dynamic";
 
-export default async function AdminOrdersPage() {
-  const orders = await OrderService.adminList();
+export default async function AdminOrdersPage({searchParams}:{searchParams:Promise<{id?:string}>}) {
+  const {id}=await searchParams;
+  const orders = id && /^[0-9a-f-]{36}$/i.test(id) ? [await OrderService.getByIdAdmin(id)] : await OrderService.adminList();
   const claims = await ManualPaymentService.adminClaims(orders.map((order) => order.id));
   return <main className="mx-auto max-w-6xl p-4 sm:p-6 lg:p-10">
     <p className="text-xs font-bold uppercase tracking-[.2em] text-[#0F766E]">Fulfillment desk</p>

@@ -120,7 +120,7 @@ export const UniversityNoteRequestService = {
   async adminUpdate(id: string, input: UpdateInput): Promise<UniversityNoteRequest> {
     const { data, error } = await createSupabaseAdminClient().from("university_note_requests").update({
       status: input.status,
-      admin_note: input.adminNote || null,
+      ...(input.adminNote === undefined ? {} : {admin_note: input.adminNote || null}),
     }).eq("id", id).select("*").single();
     if (error || !data) throw new Error(error?.message ?? "Request could not be updated.");
     return mapRow(data as Record<string, unknown>);
