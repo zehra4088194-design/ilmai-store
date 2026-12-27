@@ -149,7 +149,7 @@ export const OrderService = {
     // Resolve ownership from the published catalogue, never from checkout input.
     const productIds = [...new Set(cart.items.map(item=>item.productId))];
     const catalog = await db.from("products").select("id,seller_id,product_type,metadata,product_variants(id,sku),sellers(status,seller_expires_at)")
-      .in("id",productIds).eq("status","published");
+      .in("id",productIds).eq("status","published").is("metadata->>supplier_out",null);
     if (catalog.error || catalog.data.length !== productIds.length)
       throw new ValidationError("An item is no longer available. Refresh your cart.");
     const sellerProducts:Record<string,string> = {};

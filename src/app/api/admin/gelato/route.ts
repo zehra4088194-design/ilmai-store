@@ -6,6 +6,7 @@ import {
   catalogs,
   variants,
   addProduct,
+  replacePreview,
   decide,
   getOrder,
   refresh,
@@ -40,7 +41,8 @@ export async function POST(req: Request) {
       );
     } else {
       const id = z.string().uuid().parse(form.get("id"));
-      if (action === "publish" || action === "hide") {
+      if (action === "cover") await replacePreview(id, form.get("preview") as File);
+      else if (action === "publish" || action === "hide") {
         const { error } = await db()
           .from("gelato_products")
           .update({ published: action === "publish" })

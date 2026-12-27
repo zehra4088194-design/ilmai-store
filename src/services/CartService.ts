@@ -65,7 +65,7 @@ export const CartService = {
 
   async addItem(cartId: string, input: z.infer<typeof addToCartSchema>): Promise<Cart> {
     const { db } = await context();
-    const { data: variant, error: variantError } = await db.from("product_variants").select("id, price_minor, currency, product_id, metadata, products!inner(status)").eq("id", input.variantId).eq("products.status", "published").single();
+    const { data: variant, error: variantError } = await db.from("product_variants").select("id, price_minor, currency, product_id, metadata, products!inner(status,metadata)").is("products.metadata->>supplier_out",null).eq("id", input.variantId).eq("products.status", "published").single();
     if (variantError || !variant) throw new ValidationError("This product is unavailable.");
 
     // A cart's subtotal is a single currency-labeled sum (see mapCart) —

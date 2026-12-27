@@ -15,6 +15,21 @@ export function ProductMediaManager({ productId, media, role = "admin" }: { prod
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [dragOver, setDragOver] = useState(false);
 
+  const [choosing, setChoosing] = useState(false);
+  async function cover(mediaId:string) {
+    setChoosing(true);
+    setError(null);
+    try {
+      const response=await fetch(`${apiBase}/${productId}/media/${encodeURIComponent(mediaId)}`,{
+        method:"PATCH",headers:{"x-store-action":"cover"}
+      });
+      if (!response.ok) throw new Error((await response.json()).error ?? "Could not select cover.");
+      router.refresh();
+    } catch(e) {
+      setError(e instanceof Error ? e.message : "Could not select cover.");
+    } finally { setChoosing(false); }
+  }
+
   async function uploadFiles(files: FileList | File[]) {
     setError(null);
     setUploading(true);
@@ -70,7 +85,7 @@ export function ProductMediaManager({ productId, media, role = "admin" }: { prod
       <div>
         <p className="text-xs font-bold uppercase tracking-[.2em] text-[#0F766E]">Product photos</p>
         <h2 className="display-font mt-1 text-2xl text-[#0B1D3A]">Make it look good.</h2>
-        <p className="mt-1 text-sm text-[#64748B]">The first photo (or the one marked ★) is used as the cover everywhere on the store. JPG, PNG, WebP or AVIF, up to 8MB each.</p>
+        <p className="mt-1 text-sm text-[#64748B]">The photo marked ★ appears first. {role==="admin" ? "Choose any photo as your cover. Supplier photos stay in the gallery." : ""} JPG, PNG, WebP or AVIF, up to 8MB each.</p>
       </div>
 
       {media.length > 0 && (
@@ -83,10 +98,16 @@ export function ProductMediaManager({ productId, media, role = "admin" }: { prod
                   <Star size={10} fill="currentColor" /> Cover
                 </span>
               )}
+              {role==="admin" && item.mediaType==="image" && !item.isPrimary && (
+                <button type="button" disabled={choosing||uploading||!!deletingId}
+                  onClick={()=>cover(item.id)} className="absolute bottom-2 left-2 inline-flex min-h-9 items-center gap-1 rounded-full bg-white px-3 text-xs font-bold text-teal-900 shadow disabled:opacity-60">
+                  <Star size={13}/> Set as cover
+                </button>
+              )}
               {!/^(hhc|markaz)-/.test(item.id) && <button
                 type="button"
                 onClick={() => deleteMedia(item.id)}
-                disabled={deletingId === item.id}
+                disabled={choosing || deletingId === item.id}
                 // Was opacity-0 group-hover:opacity-100 only — hover never
                 // fires on a touchscreen, so there was no way to remove a
                 // photo on a phone/tablet at all. Always visible now.

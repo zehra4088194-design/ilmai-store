@@ -248,6 +248,30 @@ export default function Panel({
               {p.title} · +${(p.markup_cents / 100).toFixed(2)}
               <p className="text-xs">{p.uid}</p>
             </div>
+            <label className="relative cursor-pointer rounded-xl border border-teal-800 px-4 py-3 text-sm font-bold text-teal-900 focus-within:ring-2">
+              Replace cover
+              <input
+                type="file"
+                accept="image/jpeg,image/png"
+                className="sr-only"
+                disabled={busy}
+                aria-label={"Replace cover for " + p.title}
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  if (!file) return;
+                  e.target.value = "";
+                  if (
+                    !confirm(
+                      "Use this store cover? The print-ready artwork will stay unchanged.",
+                    )
+                  )
+                    return;
+                  const form = new FormData();
+                  form.set("preview", file);
+                  void run("cover", p.id, form);
+                }}
+              />
+            </label>
             <button
               disabled={busy}
               className={btn}

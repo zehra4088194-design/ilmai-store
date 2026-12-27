@@ -1,4 +1,5 @@
 import "server-only";
+import { productGallery } from "@/lib/product-gallery";
 import {expired} from "@/lib/seller-plan";
 import { adTargetingMetadata } from "@/lib/ad-filters";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
@@ -28,7 +29,7 @@ const selectFilteredByCategory = "*, product_variants(*), product_media(*), prod
 // the same way instead of skipping the media-URL step entirely.
 export async function mapProduct(row: Raw): Promise<Product> {
   const mediaRows = (row.product_media ?? []).filter((m: Raw) => m.media_type !== "digital_file");
-  const media = await Promise.all(mediaRows.map(async (m: Raw) => ({
+  const uploads = await Promise.all(mediaRows.map(async (m: Raw) => ({
     id: m.id,
     url: await StorageService.getProductMediaUrl(m.storage_key),
     mediaType: m.media_type,
@@ -37,11 +38,7 @@ export async function mapProduct(row: Raw): Promise<Product> {
     sortOrder: m.sort_order,
   })));
   const supplier=row.metadata?.fulfillment_mode;
-  if (!media.length && (supplier==="hhc" || supplier==="markaz")) {
-    for (const [index,url] of (row.metadata[supplier]?.images??[]).entries()) {
-      media.push({id:supplier+"-"+index,url,mediaType:"image",altText:row.title,isPrimary:index===0,sortOrder:index});
-    }
-  }
+  const media = productGallery(uploads, supplier, row.metadata?.[supplier]?.images, row.metadata?.cover_media_id, row.title);
   return {
     id: row.id, slug: row.slug, title: row.title, description: row.description ?? undefined,
     fulfillmentMode: supplier==="markaz" ? "markaz" : row.metadata?.fulfillment_mode==="hhc" ? "hhc" : row.metadata?.fulfillment_mode === "local" ? "local" : "third_party",
@@ -203,6 +200,19 @@ export async function publicProducts(rows:Raw[]):Promise<Product[]>{
 }
 
 export const ProductService = {
+  async adminSetCover(id: string, mediaId: string) {
+    const db = createSupabaseAdminClient();
+    const { data, error } = await db.from("products").select(select).eq("id",id).single();
+    if (error || !data) throw new NotFoundError("Product not found.");
+    const product = await mapProduct(data);
+    if (!product.media.some(m => m.id === mediaId && m.mediaType === "image"))
+      throw new ValidationError("Choose a photo from this product.");
+    const result = await db.from("products")
+      .update({ metadata: { ...data.metadata, cover_media_id: mediaId } })
+      .eq("id", id).eq("updated_at", data.updated_at).select("id").single();
+    if (result.error) throw new ValidationError("Product changed. Refresh and select the cover again.");
+  },
+
   async adminList(): Promise<Product[]> {
     const { data, error } = await createSupabaseAdminClient().from("products").select(select).order("created_at", { ascending: false });
     if (error) throw new Error(error.message);
@@ -210,7 +220,7 @@ export const ProductService = {
   },
   async list(query: z.infer<typeof productListQuerySchema>): Promise<{ items: Product[]; total: number }> {
     const db = await createSupabaseServerClient();
-    let request = db.from("products").select(query.categorySlug ? selectFilteredByCategory : publicSelect, { count: "exact" }).eq("status", "published")
+    let request = db.from("products").select(query.categorySlug ? selectFilteredByCategory : publicSelect, { count: "exact" }).eq("status", "published").is("metadata->>supplier_hidden", null)
       // syncNotesProduct's "notes-<resourceId>" products stay published (so the one student who
       // ordered it can still open its direct link, pick a theme, and check out normally) but are
       // never meant to be a browsable storefront listing — this is the one place that excludes
@@ -260,7 +270,7 @@ export const ProductService = {
     let request = (await createSupabaseServerClient())
       .from("products")
       .select("slug, updated_at")
-      .eq("status", "published")
+      .eq("status", "published").is("metadata->>supplier_hidden", null)
       // Unlisted (see list()'s comment) — no reason to publish these one-off links in the sitemap.
       .not("slug", "like", "notes-%");
     if (!PHYSICAL_GOODS_ENABLED) request = request.not("product_type", "in", `(${PHYSICAL_PRODUCT_TYPES.join(",")})`);
@@ -270,7 +280,7 @@ export const ProductService = {
   },
 
   async getBySlug(slug: string): Promise<Product> {
-    const { data, error } = await (await createSupabaseServerClient()).from("products").select(publicSelect).eq("slug", slug).eq("status", "published").maybeSingle();
+    const { data, error } = await (await createSupabaseServerClient()).from("products").select(publicSelect).eq("slug", slug).eq("status", "published").is("metadata->>supplier_hidden", null).maybeSingle();
     if (error) throw new Error(error.message);
     if (!data) throw new NotFoundError("Product not found.");
     if (!PHYSICAL_GOODS_ENABLED && PHYSICAL_PRODUCT_TYPES.includes(data.product_type)) throw new NotFoundError("Product not found.");

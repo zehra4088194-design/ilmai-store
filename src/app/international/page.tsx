@@ -27,12 +27,12 @@ export default async function Page({
       : false;
   const { data } = await client
     .from("gelato_products")
-    .select("id,title,preview")
+    .select("*")
     .eq("published", true)
     .order("created_at", { ascending: false });
   const products = await Promise.all(
-    (data ?? []).map(async (p) => ({
-      ...p,
+    (data ?? []).filter(p=>!p.stock_hidden).map(async (p) => ({
+      id:p.id, title:p.title, soldOut:!!p.stock_out,
       preview: await StorageService.getProductMediaUrl(p.preview),
     })),
   );

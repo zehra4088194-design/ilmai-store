@@ -52,6 +52,9 @@ async function gelato(path: string, body?: unknown) {
     : "https://product.gelatoapis.com/v3/";
   return json(base + path, { "X-API-KEY": key }, body);
 }
+export async function readGelatoStock(products:string[]) {
+  return gelato("stock/region-availability",{products});
+}
 export async function catalogs() {
   return z
     .array(z.object({ catalogUid: uid, title: z.string() }))
@@ -67,6 +70,59 @@ export async function variants(catalog: string, offset: number) {
       ),
     ).products;
 }
+async function validate(file: File, allowPdf: boolean) {
+  if (
+    !(file instanceof File) ||
+    !file.size ||
+    file.size > (allowPdf ? 20 : 4) * 1024 * 1024
+  )
+    throw new PrintError("Use artwork up to 20 MB and a preview up to 4 MB.");
+  const bytes = Buffer.from(await file.arrayBuffer());
+  const type =
+    bytes.subarray(0, 8).toString("hex") === "89504e470d0a1a0a"
+      ? "image/png"
+      : bytes.subarray(0, 3).toString("hex") === "ffd8ff"
+        ? "image/jpeg"
+        : allowPdf && bytes.subarray(0, 5).toString() === "%PDF-"
+          ? "application/pdf"
+          : null;
+  if (!type) throw new PrintError("Use PNG or JPEG. Artwork can also be PDF.");
+  return {
+    bytes,
+    type,
+    filename: "gelato/" + crypto.randomUUID() + "." + type.split("/")[1],
+  };
+}
+
+export async function replacePreview(id: string, file: File) {
+  const { data: product, error } = await db()
+    .from("gelato_products")
+    .select("preview")
+    .eq("id", id)
+    .single();
+  if (error || !product) throw new PrintError("Product not found.");
+  const image = await validate(file, false);
+  const { key } = await StorageService.uploadProductMedia(
+    image.filename,
+    image.bytes,
+    image.type,
+  );
+  const changed = await db()
+    .from("gelato_products")
+    .update({ preview: key })
+    .eq("id", id)
+    .eq("preview", product.preview)
+    .select("id")
+    .maybeSingle();
+  // On an ambiguous network failure the new image may already be live.
+  if (changed.error)
+    throw new PrintError("Refresh to check whether the cover was saved.");
+  if (!changed.data) {
+    await StorageService.delete(key).catch(() => undefined);
+    throw new PrintError("Cover changed. Refresh before trying again.");
+  }
+  // Other versions may still be referenced by orders or a cached storefront.
+}
 export async function addProduct(
   title: string,
   productUid: string,
@@ -76,30 +132,6 @@ export async function addProduct(
 ) {
   const p = await gelato("products/" + encodeURIComponent(productUid));
   if (p.productUid !== productUid) throw new PrintError("Invalid product.");
-  async function validate(file: File, allowPdf: boolean) {
-    if (
-      !(file instanceof File) ||
-      !file.size ||
-      file.size > (allowPdf ? 20 : 4) * 1024 * 1024
-    )
-      throw new PrintError("Use artwork up to 20 MB and a preview up to 4 MB.");
-    const bytes = Buffer.from(await file.arrayBuffer());
-    const type =
-      bytes.subarray(0, 8).toString("hex") === "89504e470d0a1a0a"
-        ? "image/png"
-        : bytes.subarray(0, 3).toString("hex") === "ffd8ff"
-          ? "image/jpeg"
-          : allowPdf && bytes.subarray(0, 5).toString() === "%PDF-"
-            ? "application/pdf"
-            : null;
-    if (!type)
-      throw new PrintError("Use PNG or JPEG. Artwork can also be PDF.");
-    return {
-      bytes,
-      type,
-      filename: "gelato/" + crypto.randomUUID() + "." + type.split("/")[1],
-    };
-  }
   const a = await validate(art, true),
     b = await validate(preview, false);
   const { key: artwork } = await StorageService.uploadDigitalFile(
@@ -134,7 +166,7 @@ export async function getProduct(
   let query = db().from("gelato_products").select("*").eq("id", id);
   if (published) query = query.eq("published", true);
   const { data, error } = await query.single();
-  if (error || !data) throw new PrintError("Product unavailable.");
+  if (error || !data || (published && data.stock_out)) throw new PrintError("Product unavailable.");
   return data;
 }
 export async function getOrder(
