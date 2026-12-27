@@ -48,6 +48,7 @@ const order: PrintOrder = {
   state: "paid",
   tracker: "track_1",
   supplier_id: null,
+  tracking: null,
   buyer: "b",
   product: "a",
   quote,
