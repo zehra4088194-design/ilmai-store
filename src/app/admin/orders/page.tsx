@@ -20,7 +20,7 @@ export default async function AdminOrdersPage() {
     <h1 className="display-font mt-2 text-5xl">Orders</h1>
     <div className="mt-8 grid gap-4">
       {orders.map((order) => {
-        const groups = shipments(order).map(g=>({mode:g.mode,due:g.due,parcel:order.parcels?.[g.mode],lines:g.items.map(i=>i.productName+" · "+(i.variantName??"")+" × "+i.quantity)}));
+        const groups = shipments(order).map(g=>({mode:g.mode,due:g.due,parcel:order.parcels?.[g.mode],lines:g.items.map(i=>(g.mode==="markaz"?i.sku+" · ":"")+i.productName+" · "+(i.variantName??"")+" × "+i.quantity)}));
         const legacy = order.trackingNumber && !Object.keys(order.parcels??{}).length;
         const claim = claims.get(order.id);
         const isManualPending = order.paymentProvider === "jazzcash" && order.paymentStatus === "pending";
@@ -41,7 +41,7 @@ export default async function AdminOrdersPage() {
           {["pending","processing"].includes(order.status) && order.shippingAddress && groups.length>0 && !legacy && (order.paymentProvider==="cod" || order.paymentStatus==="paid") &&
             <Dispatch id={order.id} groups={groups} currency={order.total.currency} cod={order.paymentProvider==="cod"} processing={order.status==="processing"} pending={Boolean(order.bookingPending)} online={process.env.FLASHIP_ENABLED==="true" && flashipConfig.safeParse(process.env).success}/>}
           {claim && <div className="mt-4 rounded-2xl bg-[#F1F5F9] px-4 py-3 text-sm"><span className="font-bold">JazzCash claim:</span> {claim.status}{claim.transactionReference ? ` · transaction ${claim.transactionReference}` : " · proof not submitted"}{claim.customerNote ? ` · ${claim.customerNote}` : ""}{claim.proofStorageKey && <a className="ml-3 font-bold text-[#0F766E]" href={`/api/admin/orders/${order.id}/manual-payment/proof`} target="_blank" rel="noreferrer">View proof</a>}</div>}
-          <div className="mt-5 border-t pt-4 text-sm">{order.items.map((item) => <div className="flex justify-between py-1" key={item.id}><span>{item.productName} × {item.quantity}</span><span>{formatMoney(item.lineTotal)}</span></div>)}{order.shipping.amountMinor > 0 && <div className="flex justify-between py-1 text-[#64748B]"><span>Delivery</span><span>{formatMoney(order.shipping)}</span></div>}<div className="mt-3 flex justify-between border-t pt-3 font-bold"><span>Total</span><span>{formatMoney(order.total)}</span></div></div>
+          <div className="mt-5 border-t pt-4 text-sm">{order.items.map((item) => <div className="flex justify-between py-1" key={item.id}><span>{item.sku && order.markazSkus?.includes(item.sku) && "Markaz · "+item.sku+" · "}{item.productName} × {item.quantity}</span><span>{formatMoney(item.lineTotal)}</span></div>)}{order.shipping.amountMinor > 0 && <div className="flex justify-between py-1 text-[#64748B]"><span>Delivery</span><span>{formatMoney(order.shipping)}</span></div>}<div className="mt-3 flex justify-between border-t pt-3 font-bold"><span>Total</span><span>{formatMoney(order.total)}</span></div></div>
         </article>;
       })}
       {!orders.length && <p className="rounded-3xl border bg-white p-10 text-center text-[#64748B]">No orders yet.</p>}

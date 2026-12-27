@@ -131,7 +131,7 @@ function ProductCard({ product, index, saved, isLoggedIn }: { product: Product; 
     <article className="product-card-grid group relative overflow-hidden animate-pop-in" style={{ animationDelay: `${Math.min(index, 8) * 30}ms` }}>
       <Link href={`/store/${product.slug}`} className="relative block aspect-square overflow-hidden bg-[var(--gray)]">
         {image ? (
-          <Image unoptimized={product.fulfillmentMode==="hhc"} src={image.url} alt={image.altText ?? product.title} fill sizes="(min-width: 1280px) 22vw, (min-width: 640px) 30vw, 45vw" className="object-cover transition duration-500 group-hover:scale-[1.05]" />
+          <Image unoptimized={product.fulfillmentMode==="hhc" || product.fulfillmentMode==="markaz"} src={image.url} alt={image.altText ?? product.title} fill sizes="(min-width: 1280px) 22vw, (min-width: 640px) 30vw, 45vw" className="object-cover transition duration-500 group-hover:scale-[1.05]" />
         ) : (
           <div className={`absolute inset-0 grid place-items-center bg-gradient-to-br ${placeholderGradient(chip)}`}>
             {app ? <AppWindow size={48} strokeWidth={1} className="text-white/35" /> : <BookOpen size={48} strokeWidth={1} className="text-white/35" />}
@@ -398,7 +398,7 @@ export function Storefront({
               </div>
               {picks.length > 0 ? <div className="market-shelf">
                 {picks.map((product,i)=><Link className="market-pick" key={product.id} href={`/store/${product.slug}`} aria-label={product.title}>
-                  <Image unoptimized={product.fulfillmentMode==="hhc"} priority={i===0} src={primaryImage(product)!.url} alt={product.title} fill sizes="(max-width:760px) 34vw, 18vw" className="object-contain"/>
+                  <Image unoptimized={product.fulfillmentMode==="hhc" || product.fulfillmentMode==="markaz"} priority={i===0} src={primaryImage(product)!.url} alt={product.title} fill sizes="(max-width:760px) 34vw, 18vw" className="object-contain"/>
                 </Link>)}
               </div> : <BookOpen className="m-auto text-blue-300" size={130} aria-hidden/>}
             </div>

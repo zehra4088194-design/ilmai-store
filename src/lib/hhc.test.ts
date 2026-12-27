@@ -66,3 +66,13 @@ test("Match exact city only and validate booking confirmation",()=>{
   assert.throws(()=>confirmedIds({id:1,order_ref_id:"other"},ref));
   assert.throws(()=>confirmedIds({success:true},ref));
 });
+
+test("Markaz SKUs stay manual in mixed COD orders",()=>{
+  const sku="MKZ-123-456";
+  const mixed={...order,markazSkus:[sku],items:[...order.items,{...line("mkz"),sku}]};
+  const groups=shipments(mixed);
+  assert.deepEqual(groups.find(g=>g.mode==="markaz")?.items.map(i=>i.sku),[sku]);
+  assert.equal(groups.reduce((s,g)=>s+g.due,0),order.total.amountMinor);
+  assert.deepEqual(parcel(mixed,links)?.products,[{product_id:10,variation_id:20,quantity:1}]);
+  assert.equal(bookingPayload(mixed,{FLASHIP_COMPANY:"tcs",FLASHIP_SERVICE:"overnight",FLASHIP_PICKUP_ID:"1",FLASHIP_API_KEY:"test"},1).productName,"own × 1");
+});
