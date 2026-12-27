@@ -286,7 +286,7 @@ export function ProductForm(props: Props) {
             </label>
           )}
           {(initial?.sellerId || role === "seller") && isPhysical && <p className="rounded-xl bg-teal-50 p-4 font-bold text-teal-900">Seller delivery · The listing owner arranges shipping and adds tracking in Seller Hub.</p>}
-          {initial?.fulfillmentMode==="markaz" ? <p className="rounded-xl bg-teal-50 p-4 font-bold">Markaz · Manual delivery. Keep the original slug and SKUs.</p> : initial?.fulfillmentMode==="hhc" ? <p className="rounded-xl bg-teal-50 p-4 font-bold text-teal-900">HHC · Automatic COD booking. Keep the original slug and SKUs.</p> : role === "admin" && !initial?.sellerId && isPhysical && (
+          {initial?.fulfillmentMode==="markaz" ? <p className="rounded-xl bg-teal-50 p-4 font-bold">Markaz · Manual delivery. Keep the original slug and SKUs.</p> : initial?.fulfillmentMode==="hhc" ? <p className="rounded-xl bg-teal-50 p-4 font-bold text-teal-900">HHC · Admin confirmation required for COD. Keep the original slug and SKUs.</p> : role === "admin" && !initial?.sellerId && isPhysical && (
             <fieldset className="rounded-2xl border bg-slate-50 p-4 sm:col-span-2">
               <legend className="px-2 text-sm font-bold">Who ships this product?</legend>
               <div className="grid gap-3 sm:grid-cols-2">

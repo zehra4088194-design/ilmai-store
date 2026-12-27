@@ -76,3 +76,8 @@ test("Markaz SKUs stay manual in mixed COD orders",()=>{
   assert.deepEqual(parcel(mixed,links)?.products,[{product_id:10,variation_id:20,quantity:1}]);
   assert.equal(bookingPayload(mixed,{FLASHIP_COMPANY:"tcs",FLASHIP_SERVICE:"overnight",FLASHIP_PICKUP_ID:"1",FLASHIP_API_KEY:"test"},1).productName,"own × 1");
 });
+
+test("A mixed COD order cannot be dispatched by sellers before admin confirmation",()=>{
+  assert.equal(sellerParcel({...order,hhc:{state:"awaiting_admin",ref:"R"}},"account"),undefined);
+  assert.ok(sellerParcel({...order,hhc:{state:"booked",ref:"R"}},"account"));
+});

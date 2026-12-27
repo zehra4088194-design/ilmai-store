@@ -49,7 +49,7 @@ export function shipments(order:Pick<Order,"items"|"markazSkus"|"hhcVariants"|"l
 }
 
 export function sellerParcel(order:Order,sellerId:string) {
-  if (!order.shippingAddress || !["pending","processing"].includes(order.status) ||
+  if (order.hhc?.state==="awaiting_admin" || !order.shippingAddress || !["pending","processing"].includes(order.status) ||
       (order.paymentProvider==="cod" ? order.paymentStatus!=="pending" : order.paymentStatus!=="paid")) return;
   const mode = `seller_${sellerId}` as const;
   const group=shipments(order).find(g=>g.mode===mode);
