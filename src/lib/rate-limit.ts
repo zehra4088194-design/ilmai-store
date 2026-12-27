@@ -1,4 +1,5 @@
 import "server-only";
+import {forwardedAddress} from "./checkout-security";
 import { createSupabaseAdminClient } from "@/lib/supabase/server-admin";
 
 export interface RateLimitResult {
@@ -31,8 +32,6 @@ export class PostgresRateLimiter implements RateLimiter {
 
 export const rateLimiter: RateLimiter = new PostgresRateLimiter();
 
-/** Uses the first proxy address, as Coolify/Oracle sits behind a proxy. */
 export function getClientAddress(request: Request): string {
-  const forwarded = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim();
-  return forwarded || request.headers.get("x-real-ip")?.trim() || "unknown";
+  return forwardedAddress(request,Number(process.env.TRUSTED_PROXY_HOPS));
 }

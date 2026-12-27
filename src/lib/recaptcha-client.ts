@@ -27,10 +27,7 @@ function loadScript(siteKey: string): Promise<void> {
 
 /**
  * Returns a fresh reCAPTCHA v3 token for `action`, or null if
- * NEXT_PUBLIC_RECAPTCHA_SITE_KEY isn't configured — callers should treat a
- * null token the same as "not configured", not as a hard failure (the
- * server-side verifyRecaptcha() also passes everything through when its
- * secret key isn't set, so the two stay in sync).
+ * NEXT_PUBLIC_RECAPTCHA_SITE_KEY is missing. Production COD rejects a missing token.
  */
 export async function getRecaptchaToken(action: string): Promise<string | null> {
   const siteKey = process.env.NEXT_PUBLIC_RECAPTCHA_SITE_KEY;
