@@ -5,6 +5,7 @@ import { CJError, unwrapCJ } from "@/lib/cj";
 const base = "https://developers.cjdropshipping.com/api2.0/v1/";
 type Endpoint =
   | "product/listV2"
+  | "product/list"
   | "product/query"
   | "product/stock/getInventoryByPid"
   | "logistic/freightCalculate"

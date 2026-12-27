@@ -17,6 +17,10 @@ export type Variant = {
 };
 export type Listing = {
   id: string;
+  brand?: string | null;
+  company?: string | null;
+  category?: string | null;
+  store_category?: string | null;
   pid: string;
   origin: string;
   title: string;

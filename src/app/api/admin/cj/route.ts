@@ -73,7 +73,8 @@ export async function POST(req: Request) {
     if (a.action === "search")
       return Response.json(await searchCJ(a.keyword, a.page, a.origin));
     let key: string | undefined;
-    if (a.action === "import") key = await importCJ(a.pid, a.origin, a.markup);
+    if (a.action === "import")
+      key = (await importCJ(a.pid, a.origin, a.markup)) ?? undefined;
     if (a.action === "edit") {
       key = a.id;
       await editListing(key, a.fields);

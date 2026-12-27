@@ -1,4 +1,5 @@
 "use client";
+import { GroupImport } from "./Batch";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import type { Listing, SearchResult } from "@/lib/cj";
@@ -69,7 +70,13 @@ type Settings = {
     more?: boolean;
   };
 };
-export function Catalog({ settings: s }: { settings: Settings }) {
+export function Catalog({
+  settings: s,
+  categories,
+}: {
+  settings: Settings;
+  categories: { id: string; name: string }[];
+}) {
   const { run, busy, notice } = useAction();
   const [keyword, search] = useState(""),
     [origin, setOrigin] = useState("CN"),
@@ -227,7 +234,7 @@ export function Catalog({ settings: s }: { settings: Settings }) {
                 const key = result.origin + ":" + p.pid;
                 const checked = added.includes(key);
                 return (
-                  <label
+                  <article
                     key={p.pid}
                     className={
                       "flex cursor-pointer flex-col gap-3 rounded-2xl border p-3 text-sm " +
@@ -242,7 +249,7 @@ export function Catalog({ settings: s }: { settings: Settings }) {
                     <span className="mt-auto font-semibold">
                       USD {p.price || "See options"}
                     </span>
-                    <span>
+                    <label>
                       <input
                         type="checkbox"
                         checked={checked}
@@ -267,8 +274,14 @@ export function Catalog({ settings: s }: { settings: Settings }) {
                         }
                       />{" "}
                       {checked ? "Imported" : "Import draft"}
-                    </span>
-                  </label>
+                    </label>
+                    <GroupImport
+                      pid={p.pid}
+                      origin={result.origin}
+                      markup={markup}
+                      categories={categories}
+                    />
+                  </article>
                 );
               })}
             </div>

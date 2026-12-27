@@ -1,3 +1,4 @@
+import { Jobs } from "./Batch";
 import Link from "next/link";
 import { requireAdmin } from "@/lib/auth/admin";
 import { createSupabaseAdminClient as db } from "@/lib/supabase/server-admin";
@@ -26,6 +27,21 @@ export default async function CJPage({
         .select("auto_hide,auto_sync,last_run,report")
         .single(),
     ]);
+  const [categories, jobs] = await Promise.all([
+    client
+      .from("categories")
+      .select("id,name")
+      .eq("is_active", true)
+      .order("name"),
+    client
+      .from("cj_import_jobs")
+      .select(
+        "id,company,company_id,brand,brand_id,category,category_id,status,origin,added,skipped,existing,total,note",
+      )
+      .order("status", { ascending: false })
+      .order("created_at", { ascending: false })
+      .limit(100),
+  ]);
   return (
     <main className="mx-auto max-w-6xl space-y-6 px-5 py-9 md:px-9">
       <div className="flex flex-wrap items-center justify-between gap-4">
@@ -49,7 +65,11 @@ export default async function CJPage({
         <p role="alert">CJ tables unavailable. Check the Store migration.</p>
       ) : (
         <>
-          <Catalog settings={settings.data} />
+          {!!jobs.data?.length && <Jobs jobs={jobs.data} />}
+          <Catalog
+            settings={settings.data}
+            categories={categories.data ?? []}
+          />
           <h2 className="text-2xl font-bold" id="listings">
             Your listings · {items.count}
           </h2>

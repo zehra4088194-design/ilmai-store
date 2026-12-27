@@ -8,6 +8,7 @@ import {
   CJError,
   type Listing,
 } from "@/lib/cj";
+import { companyOf, verifyGroup, SkipCJ, type Group } from "@/lib/cj-company";
 import { cj } from "./CJClient";
 import { StorageService } from "./StorageService";
 
@@ -31,16 +32,39 @@ export async function liveItem(pid: string, origin: string) {
   const info = await cj("product/query", { pid });
   return detail(info, pid, await counts(pid, origin));
 }
-export async function importCJ(pid: string, origin: string, markup: number) {
-  const info = await liveItem(pid, origin);
+export async function importCJ(
+  pid: string,
+  origin: string,
+  markup: number,
+  group?: Group,
+  storeCategory?: string | null,
+) {
+  const raw = await cj("product/query", { pid });
+  let meta: ReturnType<typeof verifyGroup> | undefined;
+  if (group) meta = verifyGroup(raw, pid, group);
+  else
+    try {
+      meta = companyOf(raw, pid);
+    } catch {
+      /* Not all CJ products have public supplier IDs. */
+    }
+  const stock = await counts(pid, origin);
+  let info: ReturnType<typeof detail>;
+  try {
+    info = detail(raw, pid, stock);
+  } catch {
+    throw new SkipCJ("No complete, approved listing for this product.");
+  }
   if (!info.variants.some((v) => v.stock != null))
-    throw new CJError(
+    throw new SkipCJ(
       "No stock information for this origin. Try another warehouse country.",
     );
   const { error, data } = await db()
     .from("cj_products")
     .insert({
       ...info,
+      ...meta,
+      store_category: storeCategory ?? null,
       pid,
       origin,
       markup_cents: markup,
@@ -48,6 +72,7 @@ export async function importCJ(pid: string, origin: string, markup: number) {
     })
     .select("id")
     .single();
+  if (group && error?.code === "23505") return null;
   if (error || !data)
     throw new CJError(
       error?.code === "23505"

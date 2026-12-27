@@ -102,3 +102,37 @@ create view public.admin_requests_with_cj with (security_invoker=true) as
   from public.cj_orders where state in ('paid','sending','review','submitted','closed','declined');
 revoke all on public.admin_requests_with_cj from public,anon,authenticated;
 grant select on public.admin_requests_with_cj to service_role;
+
+-- Persist the exact supplier/category pair. A page cursor survives browser closes
+-- and container restarts. Existing listings are protected by unique(pid,origin).
+alter table public.cj_products add column company_id text, add column company text,
+  add column category_id text, add column category text,
+  add column store_category uuid references public.categories(id) on delete set null;
+create index cj_store_category on public.cj_products(store_category,published);
+create table public.cj_import_jobs (
+ id uuid primary key default gen_random_uuid(),
+ created_by uuid not null references auth.users(id),
+ company_id text not null, company text not null,
+ category_id text not null, category text not null,
+ store_category uuid references public.categories(id) on delete set null,
+ origin text not null check(origin ~ '^[A-Z]{2}$'),
+ markup_cents int not null check(markup_cents between 0 and 1000000),
+ status text not null default 'queued' check(status in ('queued','paused','done','stopped')),
+ total int not null, page int not null default 1,
+ remaining jsonb not null, last_page boolean not null,
+ added int not null default 0, skipped int not null default 0, existing int not null default 0,
+ attempts int not null default 0, note text,
+ lease uuid, locked_until timestamptz not null default 'epoch',
+ touched timestamptz not null default now(), created_at timestamptz not null default now()
+);
+create unique index cj_one_import on public.cj_import_jobs(company_id,category_id,origin)
+ where status in ('queued','paused');
+alter table public.cj_import_jobs enable row level security;
+revoke all on public.cj_import_jobs from public,anon,authenticated;
+grant select,insert,update on public.cj_import_jobs to service_role;
+alter table public.cj_products add column brand_id text, add column brand text;
+alter table public.cj_import_jobs add column brand_id text, add column brand text;
+alter table public.cj_import_jobs alter column company_id drop not null, alter column company drop not null,
+ add constraint cj_import_kind check ((company_id is null) <> (brand_id is null));
+create unique index cj_one_brand_import on public.cj_import_jobs(brand_id,category_id,origin)
+ where status in ('queued','paused');
