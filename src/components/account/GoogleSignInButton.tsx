@@ -10,6 +10,11 @@ export function GoogleSignInButton({ redirectTo }: { redirectTo: string }) {
 
   async function signIn() {
     setError(null);
+    const native = (window as Window & { ReactNativeWebView?: { postMessage(message: string): void } }).ReactNativeWebView;
+    if (native && navigator.userAgent.includes("IlmAIStoreNative/1")) {
+      native.postMessage("ilmai-google");
+      return;
+    }
     setLoading(true);
     try {
       // Supabase otherwise redirects disabled providers to a raw JSON error.
