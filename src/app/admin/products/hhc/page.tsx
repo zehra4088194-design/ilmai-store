@@ -70,7 +70,7 @@ export default function HhcPage(){
   return <main className="mx-auto max-w-6xl p-5 lg:p-10">
     <Link href="/admin/products" className="font-bold text-teal-700">← Products</Link>
     <h1 className="mt-6 text-4xl font-bold">HHC catalog</h1>
-    <p className="my-3 text-sm">Set markup and delivery first. Tick a product to import it immediately as a draft. Review stock, prices, delivery and categories before publishing. Published items book automatically on COD checkout.</p>
+    <p className="my-3 text-sm">Set markup and delivery first. Tick a product to import it immediately as a draft. Review stock, prices, delivery and categories before publishing. COD orders go to HHC only after you confirm them in Requests.</p>
     <fieldset disabled={busy} className="grid min-w-0 gap-5">
       <div className="flex flex-wrap gap-3">
         <button className={button} onClick={()=>{if(confirm("Activate the server key for https://ilmai.store? Only needed once per new key.")) void run({action:"activate"});}}>Activate new key</button>
