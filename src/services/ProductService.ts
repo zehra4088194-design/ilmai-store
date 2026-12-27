@@ -35,9 +35,14 @@ export async function mapProduct(row: Raw): Promise<Product> {
     isPrimary: m.is_primary,
     sortOrder: m.sort_order,
   })));
+  if (!media.length && row.metadata?.fulfillment_mode==="hhc") {
+    for (const [index,url] of (row.metadata.hhc?.images??[]).entries()) {
+      media.push({id:"hhc-"+index,url,mediaType:"image",altText:row.title,isPrimary:index===0,sortOrder:index});
+    }
+  }
   return {
     id: row.id, slug: row.slug, title: row.title, description: row.description ?? undefined,
-    fulfillmentMode: row.metadata?.fulfillment_mode === "local" ? "local" : "third_party",
+    fulfillmentMode: row.metadata?.fulfillment_mode==="hhc" ? "hhc" : row.metadata?.fulfillment_mode === "local" ? "local" : "third_party",
     productType: row.product_type, status: row.status,
     basePrice: { amountMinor: row.base_price_minor, currency: row.currency },
     compareAtPrice: row.compare_at_price_minor != null ? { amountMinor: row.compare_at_price_minor, currency: row.currency } : undefined,
@@ -256,15 +261,21 @@ export const ProductService = {
     return mapProduct(data);
   },
 
-  async adminCreate(input: z.infer<typeof adminCreateProductSchema>): Promise<Product> {
+  async adminCreate(input: z.infer<typeof adminCreateProductSchema>, hhc?:import("@/lib/hhc").ImportInfo): Promise<Product> {
     const db = createSupabaseAdminClient();
-    const { data, error } = await db.from("products").insert({ slug: input.slug, title: input.title, description: input.description, product_type: input.productType, status: input.status, base_price_minor: input.basePriceMinor, currency: input.currency, compare_at_price_minor: input.compareAtPriceMinor ?? null, delivery_fee_minor: input.deliveryFeeMinor ?? 0, is_featured: input.isFeatured, download_link: input.downloadLink, metadata: {...adTargetingMetadata(input), fulfillment_mode: input.fulfillmentMode ?? "third_party"} }).select("id").single();
+    const { data, error } = await db.from("products").insert({ slug: input.slug, title: input.title, description: input.description, product_type: input.productType, status: input.status, base_price_minor: input.basePriceMinor, currency: input.currency, compare_at_price_minor: input.compareAtPriceMinor ?? null, delivery_fee_minor: input.deliveryFeeMinor ?? 0, is_featured: input.isFeatured, download_link: input.downloadLink, metadata: {...adTargetingMetadata(input), ...(hhc ? {fulfillment_mode:"hhc",hhc} : {fulfillment_mode: input.fulfillmentMode ?? "third_party"})} }).select("id").single();
     if (error) throw productWriteError(error);
     if (!data) throw new ValidationError("Product could not be created.");
     const { data: variants, error: variantsError } = await db.from("product_variants").insert(input.variants.map((v) => ({ product_id: data.id, sku: v.sku, name: v.name, price_minor: v.priceMinor, currency: v.currency, is_default: v.isDefault, requires_shipping: v.requiresShipping, weight_grams: v.weightGrams, metadata: v.providerPriceId ? { provider_price_id: v.providerPriceId } : {} }))).select("id,requires_shipping");
-    if (variantsError) throw productWriteError(variantsError);
+    if (variantsError) {
+      if(hhc) await db.from("products").delete().eq("id",data.id).eq("status","draft");
+      throw productWriteError(variantsError);
+    }
     const stockRows = stockRowsFor(variants, input.variants);
-    if (stockRows.length) { const { error: stockError } = await db.from("inventory_items").insert(stockRows); if (stockError) throw new ValidationError(stockError.message); }
+    if (stockRows.length) { const { error: stockError } = await db.from("inventory_items").insert(stockRows); if (stockError) {
+      if(hhc) await db.from("products").delete().eq("id",data.id).eq("status","draft");
+      throw new ValidationError(stockError.message);
+    } }
     if (input.categoryIds.length) await db.from("product_categories").insert(input.categoryIds.map((categoryId) => ({ product_id: data.id, category_id: categoryId })));
     const { data: full, error: readError } = await db.from("products").select(select).eq("id", data.id).single();
     if (readError || !full) throw new AppError(readError?.message ?? "Product could not be loaded.", 500);
@@ -277,11 +288,18 @@ export const ProductService = {
     const previous = await db.from("products").select("metadata,updated_at,seller_id").eq("id",id).single();
     if (previous.error || !previous.data) throw new NotFoundError("Product not found.");
 
+    if (previous.data.metadata?.fulfillment_mode==="hhc") {
+      const source=previous.data.metadata.hhc;
+      if (previous.data.seller_id || !source || (fields.productType && fields.productType!=="physical") ||
+          (fields.currency && fields.currency!=="PKR") || (fields.slug && fields.slug!=="hhc-"+source.id) ||
+          variants?.some(v=>!Object.hasOwn(source.skus,v.sku) || !v.requiresShipping || v.currency!=="PKR"))
+        throw new ValidationError("Keep the original HHC slug and SKUs, physical shipping and PKR.");
+    }
     if (previous.data.seller_id && fields.status === "published") {
       const owner = await db.from("sellers").select("id,seller_expires_at").eq("id",previous.data.seller_id).eq("status","active").maybeSingle();
       if (owner.error || !owner.data || expired(owner.data.seller_expires_at)) throw new ValidationError("Approve this seller before publishing.");
     }
-    const update: Raw = { metadata: { ...previous.data.metadata, ...adTargetingMetadata({ adFilters, adAudience, adCategory, adGradeLevel }), ...(previous.data.seller_id ? {fulfillment_mode:"seller"} : fulfillmentMode ? { fulfillment_mode: fulfillmentMode } : {}) } };
+    const update: Raw = { metadata: { ...previous.data.metadata, ...adTargetingMetadata({ adFilters, adAudience, adCategory, adGradeLevel }), ...(previous.data.seller_id ? {fulfillment_mode:"seller"} : previous.data.metadata?.fulfillment_mode==="hhc" ? {} : fulfillmentMode ? { fulfillment_mode: fulfillmentMode } : {}) } };
     for (const [key, value] of Object.entries(fields)) if (value !== undefined) update[key.replace(/[A-Z]/g, (m) => `_${m.toLowerCase()}`)] = value;
     const { data: changed, error } = await db.from("products").update(update).eq("id", id).eq("updated_at",previous.data.updated_at).select("id").single();
     if (!changed && !error) throw new ValidationError("Product changed. Reload and try again.");

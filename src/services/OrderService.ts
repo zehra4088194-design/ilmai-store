@@ -1,5 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import "server-only";
+import {prepareHhc,sendHhc} from "./HhcService";
+import {reference,type Mapping} from "@/lib/hhc";
 import {expired} from "@/lib/seller-plan";
 import { sellerParcel, shipments, courierReply } from "@/lib/dispatch";
 import { canCollect, pakistaniMobile } from "@/lib/cod";
@@ -31,7 +33,7 @@ function mapOrder(row: Raw): Order {
   const latestPayment = (row.payments ?? []).slice().sort((a: Raw, b: Raw) => (a.created_at < b.created_at ? 1 : -1))[0];
   const metadata = (row.metadata ?? {}) as { card_processing_fee_minor?: unknown };
   const cardProcessingFeeMinorValue = typeof metadata.card_processing_fee_minor === "number" ? metadata.card_processing_fee_minor : 0;
-  return { id: row.id, orderNumber: row.order_number, userId: row.user_id ?? undefined, status: row.status, paymentStatus: row.payment_status, fulfillmentStatus: row.fulfillment_status, items: (row.order_items ?? []).map((i: Raw) => ({ id: i.id, productId: i.product_id ?? undefined, variantId: i.variant_id ?? undefined, productName: i.product_name_snapshot, variantName: i.variant_name_snapshot ?? undefined, productType: i.product_type_snapshot, sku: i.sku_snapshot ?? undefined, unitPrice: money(i.unit_price_snapshot_minor, currency), quantity: i.quantity, lineTotal: money(i.line_total_minor, currency), providerPriceId: i.provider_price_id ?? undefined })), subtotal: money(row.subtotal_minor, currency), discount: money(row.discount_minor, currency), shipping: money(row.shipping_minor, currency), tax: money(row.tax_minor, currency), total: money(row.total_minor, currency), couponCode: row.coupon_code ?? undefined, customerEmail: row.customer_email, customerPhone: row.customer_phone ?? undefined, shippingAddress: mapAddress(address("shipping")), billingAddress: mapAddress(address("billing")), createdAt: row.created_at, checkoutProviderId: row.checkout_provider_id ?? undefined, checkoutUrl: row.checkout_url ?? undefined, shippingCarrier: row.shipping_carrier ?? undefined, trackingNumber: row.tracking_number ?? undefined, shippedAt: row.shipped_at ?? undefined, deliveredAt: row.delivered_at ?? undefined, sellerLines: row.metadata?.seller_lines ?? {}, localVariants: row.metadata?.local_variants ?? [], parcels: row.metadata?.parcels ?? {}, bookingPending: Boolean(row.metadata?.booking), paymentProvider: row.metadata?.payment_method === "cod" ? "cod" : latestPayment?.provider, cardProcessingFeeMinor: cardProcessingFeeMinorValue };
+  return { id: row.id, orderNumber: row.order_number, userId: row.user_id ?? undefined, status: row.status, paymentStatus: row.payment_status, fulfillmentStatus: row.fulfillment_status, items: (row.order_items ?? []).map((i: Raw) => ({ id: i.id, productId: i.product_id ?? undefined, variantId: i.variant_id ?? undefined, productName: i.product_name_snapshot, variantName: i.variant_name_snapshot ?? undefined, productType: i.product_type_snapshot, sku: i.sku_snapshot ?? undefined, unitPrice: money(i.unit_price_snapshot_minor, currency), quantity: i.quantity, lineTotal: money(i.line_total_minor, currency), providerPriceId: i.provider_price_id ?? undefined })), subtotal: money(row.subtotal_minor, currency), discount: money(row.discount_minor, currency), shipping: money(row.shipping_minor, currency), tax: money(row.tax_minor, currency), total: money(row.total_minor, currency), couponCode: row.coupon_code ?? undefined, customerEmail: row.customer_email, customerPhone: row.customer_phone ?? undefined, shippingAddress: mapAddress(address("shipping")), billingAddress: mapAddress(address("billing")), createdAt: row.created_at, checkoutProviderId: row.checkout_provider_id ?? undefined, checkoutUrl: row.checkout_url ?? undefined, shippingCarrier: row.shipping_carrier ?? undefined, trackingNumber: row.tracking_number ?? undefined, shippedAt: row.shipped_at ?? undefined, deliveredAt: row.delivered_at ?? undefined, sellerLines: row.metadata?.seller_lines ?? {}, hhcVariants: row.metadata?.hhc_variants, hhc: row.metadata?.hhc, localVariants: row.metadata?.local_variants ?? [], parcels: row.metadata?.parcels ?? {}, bookingPending: Boolean(row.metadata?.booking), paymentProvider: row.metadata?.payment_method === "cod" ? "cod" : latestPayment?.provider, cardProcessingFeeMinor: cardProcessingFeeMinorValue };
 }
 
 async function currentUserId() { const { data: { user } } = await (await createSupabaseServerClient()).auth.getUser(); return user?.id; }
@@ -52,7 +54,7 @@ export const OrderService = {
     if (error || !row) return false;
     const order=mapOrder(row);
     const mine=sellerParcel(order,sellerId);
-    if (!mine || order.bookingPending || mine.tracking?.deliveredAt || !!mine.tracking!==delivered) return false;
+    if (!mine || (!order.parcels?.hhc && ["preparing","sending"].includes(row.metadata?.hhc?.state) && Date.now()-Date.parse(row.updated_at)<60000) || order.bookingPending || mine.tracking?.deliveredAt || !!mine.tracking!==delivered) return false;
     const parsed=courierReply.safeParse(tracking);
     const now=new Date().toISOString();
     const parcel=mine.tracking ? {...mine.tracking,deliveredAt:now} : parsed.data;
@@ -133,6 +135,7 @@ export const OrderService = {
         if (cod) {
           if (existing.metadata?.cart_id !== input.cartId || existing.customer_email !== input.customerEmail || existing.status === "cancelled")
             throw new ValidationError("Reload your cart before trying again.");
+          if (order.hhc?.state==="preparing") throw new ValidationError("Checkout in progress. Check your orders before retrying.");
           if (!order.userId && (await CartService.getCurrentCart())?.id === input.cartId) order.guestAccessToken = await OrderAccessService.issue(order.id);
           return order;
         }
@@ -145,12 +148,14 @@ export const OrderService = {
 
     // Resolve ownership from the published catalogue, never from checkout input.
     const productIds = [...new Set(cart.items.map(item=>item.productId))];
-    const catalog = await db.from("products").select("id,seller_id,product_type,metadata,sellers(status,seller_expires_at)")
+    const catalog = await db.from("products").select("id,seller_id,product_type,metadata,product_variants(id,sku),sellers(status,seller_expires_at)")
       .in("id",productIds).eq("status","published");
     if (catalog.error || catalog.data.length !== productIds.length)
       throw new ValidationError("An item is no longer available. Refresh your cart.");
     const sellerProducts:Record<string,string> = {};
     const localVariants:string[] = [];
+    const links:Record<string,Mapping>={};
+    let bulky=false;
     for (const item of cart.items) {
       const product: Raw | undefined = catalog.data.find(p=>p.id===item.productId);
       if (!product || product.product_type!==item.productType || (product.seller_id && (product.sellers?.status!=="active" || expired(product.sellers.seller_expires_at))))
@@ -158,6 +163,16 @@ export const OrderService = {
       if (!["book","physical"].includes(item.productType)) continue;
       if (product.seller_id) sellerProducts[product.id]=product.seller_id;
       else if (product.metadata?.fulfillment_mode==="local") localVariants.push(item.variantId);
+      else if(product.metadata?.fulfillment_mode==="hhc"){
+        const variant=product.product_variants.find((v:Raw)=>v.id===item.variantId);
+        const source=product.metadata.hhc;
+        const link=source?.skus?.[variant?.sku];
+        if(!link || !Number.isSafeInteger(link.product_id) || link.product_id!==source.id ||
+           variant.sku!=="HHC-"+source.id+"-"+(link.variation_id??0))
+          throw new ValidationError("HHC product changed. Refresh the cart.");
+        links[item.variantId]={product_id:link.product_id,variation_id:link.variation_id};
+        bulky ||= source.bulky===true;
+      }
     }
     const shopkeeperItems = cart.items.filter((item) => item.productSlug === SHOPKEEPER_QR_PRODUCT_SLUG);
     const hasShopkeeperQr = shopkeeperItems.length > 0;
@@ -189,9 +204,12 @@ export const OrderService = {
     const shipping = computeShippingMinor(cart.items, input.shippingAddress?.city);
     const totalMinor = Math.max(0, cart.subtotal.amountMinor - discount + shipping + cardFeeMinor);
     if (cod && totalMinor <= 0) throw new ValidationError("COD requires a positive total.");
+    const hhcVariants=Object.keys(links);
     const orderNumber = `IL-${new Date().getFullYear()}-${randomInt(100000, 999999)}`;
-    const { data: row, error } = await db.from("orders").insert({ order_number: orderNumber, user_id: userId ?? null, status: "pending", payment_status: "pending", fulfillment_status: "unfulfilled", subtotal_minor: cart.subtotal.amountMinor, discount_minor: discount, shipping_minor: shipping, tax_minor: 0, total_minor: totalMinor, currency: cart.subtotal.currency, coupon_code: input.couponCode?.toUpperCase() ?? null, customer_email: input.customerEmail, customer_phone: input.customerPhone ?? null, customer_note: input.customerNote, checkout_idempotency_key: options.idempotencyKey ?? null, metadata: { local_variants: localVariants, ...(cod ? { payment_method: "cod", cart_id: cart.id } : {}), ...(options.adReferral ? { ad_referral: options.adReferral } : {}), ...(cardFeeMinor > 0 ? { card_processing_fee_minor: cardFeeMinor } : {}) } }).select("id").single();
+    const { data: row, error } = await db.from("orders").insert({ order_number: orderNumber, user_id: userId ?? null, status: "pending", payment_status: "pending", fulfillment_status: "unfulfilled", subtotal_minor: cart.subtotal.amountMinor, discount_minor: discount, shipping_minor: shipping, tax_minor: 0, total_minor: totalMinor, currency: cart.subtotal.currency, coupon_code: input.couponCode?.toUpperCase() ?? null, customer_email: input.customerEmail, customer_phone: input.customerPhone ?? null, customer_note: input.customerNote, checkout_idempotency_key: options.idempotencyKey ?? null, metadata: { local_variants: localVariants, ...(hhcVariants.length ? {hhc_variants:hhcVariants,hhc:{state:"preparing"}} : {}), ...(cod ? { payment_method: "cod", cart_id: cart.id } : {}), ...(options.adReferral ? { ad_referral: options.adReferral } : {}), ...(cardFeeMinor > 0 ? { card_processing_fee_minor: cardFeeMinor } : {}) } }).select("id").single();
     if (error || !row) throw new Error(error?.message ?? "Order could not be created.");
+    let completed:Order;
+    let payload:Awaited<ReturnType<typeof prepareHhc>>;
     try {
       const source = cart.items.map((item) => ({ order_id: row.id, product_id: item.productId, variant_id: item.variantId, product_name_snapshot: item.productTitle, variant_name_snapshot: item.variantName, product_type_snapshot: item.productType, sku_snapshot: null, provider_price_id: item.providerPriceId ?? null, unit_price_snapshot_minor: item.unitPrice.amountMinor, quantity: item.quantity, line_total_minor: item.unitPrice.amountMinor * item.quantity }));
       const { error: itemError } = await db.from("order_items").insert(source);
@@ -203,18 +221,32 @@ export const OrderService = {
       if (readError || !full) throw new Error(readError?.message ?? "Order could not be loaded.");
       const order = mapOrder(full);
       if (!userId) order.guestAccessToken = await OrderAccessService.issue(row.id);
-      if (cod) await InventoryService.commitForOrder(row.id);
+
+      if (cod && !hhcVariants.length) await InventoryService.commitForOrder(row.id);
       const sellerIds=[...new Set(Object.values(sellerProducts))];
-      if (sellerIds.length) {
+      if (sellerIds.length || hhcVariants.length) {
         const sellerLines=Object.fromEntries(order.items.flatMap(i=>
           i.productId && sellerProducts[i.productId] ? [[i.id,sellerProducts[i.productId]!]] : []));
         order.sellerLines=sellerLines;
-        const ready=await db.from("orders").update({metadata:{...full.metadata,seller_ids:sellerIds,seller_lines:sellerLines}})
+        if (hhcVariants.length) {
+          payload=await prepareHhc(order,links,bulky);
+          if(!payload) throw new ValidationError("HHC items could not be matched.");
+          order.hhc={state:"preparing",ref:reference(row.id)};
+        }
+        const ready=await db.from("orders").update({metadata:{...full.metadata,...(order.hhc?{hhc:order.hhc}:{}),seller_ids:sellerIds,seller_lines:sellerLines}})
           .eq("id",row.id).eq("updated_at",full.updated_at).select("id").single();
         if (ready.error) throw new ValidationError("Unable to assign deliveries.");
       }
-      await CartService.clear(cart.id);
-      return order;
+      if (payload) {
+        await InventoryService.commitForOrder(row.id);
+        // Two tabs may submit the same cart with different checkout keys.
+        // Only the request that consumed these exact cart rows can book it.
+        const taken=await db.from("cart_items").delete().eq("cart_id",cart.id)
+          .in("id",cart.items.map(i=>i.id)).select("id");
+        if (taken.error || taken.data.length!==cart.items.length)
+          throw new ValidationError("Cart changed or already checked out. Check your orders.");
+      } else await CartService.clear(cart.id);
+      completed=order;
     } catch (cause) {
       if (cod) await InventoryService.refundForOrder(row.id);
       await InventoryService.releaseForOrder(row.id).catch(() => undefined);
@@ -222,6 +254,9 @@ export const OrderService = {
       await db.from("orders").delete().eq("id", row.id);
       throw cause;
     }
+    // External effects must never enter the compensating inventory/delete path.
+    if(payload) await sendHhc(row.id,payload).catch(()=>console.error("HHC needs review",row.id));
+    return completed;
   },
   async getById(orderId: string): Promise<Order> {
     const { data, error } = await (await createSupabaseServerClient()).from("orders").select(select).eq("id", orderId).single();

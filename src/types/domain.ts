@@ -56,7 +56,7 @@ export interface Category {
 }
 
 export interface Product {
-  fulfillmentMode?: "local" | "third_party";
+  fulfillmentMode?: "hhc" | "local" | "third_party";
   id: string;
   slug: string;
   title: string;
@@ -105,6 +105,7 @@ export interface Customer {
 }
 
 export interface CartItem {
+  hhcDispatch?: boolean;
   localDispatch?: boolean;
   id: string;
   variantId: string;
@@ -175,9 +176,11 @@ export interface Order {
   // which resolves via its webhook).
   paymentProvider?: "safepay" | "jazzcash" | "cod";
   sellerLines?: Record<string,string>;
+  hhcVariants?: string[];
+  hhc?: import("@/lib/hhc").HhcStatus;
   localVariants?: string[];
   bookingPending?: boolean;
-  parcels?: Partial<Record<"local" | "third_party" | `seller_${string}`, {carrier:string;tracking:string;deliveredAt?:string}>>;
+  parcels?: Partial<Record<"hhc" | "local" | "third_party" | `seller_${string}`, {carrier:string;tracking:string;deliveredAt?:string}>>;
   // Fixed $0.50 card processing fee, stored in PKR minor units on card orders.
   cardProcessingFeeMinor?: number;
 }
