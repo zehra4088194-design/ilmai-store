@@ -32,9 +32,8 @@ export function ProductDetail({ product, isWishlisted = false, isLoggedIn = fals
   const freeDelivery = !isNotesOrder && product.deliveryFee.amountMinor === 0;
   // Stock only applies to shippable variants — digital variants never
   // carry an inventory row, so stockQuantity stays undefined for them.
-  const trackingStock = variant?.requiresShipping && variant.stockQuantity !== undefined;
-  const outOfStock = trackingStock && variant!.stockQuantity! <= 0;
-  const lowStock = trackingStock && !outOfStock && variant!.stockQuantity! <= (variant!.lowStockThreshold ?? 5);
+  const trackingStock = variant?.requiresShipping && variant.inStock !== undefined;
+  const outOfStock = trackingStock && !variant?.inStock;
 
   // Swipe left/right on the main image to move between photos on touch devices.
   const touchStartX = useRef<number | null>(null);
@@ -166,7 +165,7 @@ export function ProductDetail({ product, isWishlisted = false, isLoggedIn = fals
         {trackingStock && (
           outOfStock
             ? <><p className="mt-2 text-xs font-black uppercase tracking-[.1em] text-red-600">Out of stock</p><NotifyMeButton variantId={variant!.id} /></>
-            : <p className={`mt-2 text-xs font-black uppercase tracking-[.1em] ${lowStock ? "text-amber-600" : "text-[var(--muted)]"}`}>{lowStock ? `Only ${variant!.stockQuantity} left in stock` : `${variant!.stockQuantity} in stock`}</p>
+            : <p className="mt-2 text-xs font-black uppercase text-teal-700">In stock</p>
         )}
 
         {product.description && <p className="mt-5 text-[15px] leading-7 text-[var(--muted)]">{product.description}</p>}

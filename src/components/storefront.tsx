@@ -125,7 +125,7 @@ function ProductCard({ product, index, saved, isLoggedIn }: { product: Product; 
   const app = isApp(product);
   const category = product.categories[0];
   const chip = categoryChipClass(category?.slug, index);
-  const outOfStock = variant?.requiresShipping && variant.stockQuantity !== undefined && variant.stockQuantity <= 0;
+  const outOfStock = variant?.requiresShipping && variant.inStock === false;
 
   return (
     <article className="product-card-grid group relative overflow-hidden animate-pop-in" style={{ animationDelay: `${Math.min(index, 8) * 30}ms` }}>

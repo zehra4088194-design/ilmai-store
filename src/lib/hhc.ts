@@ -23,7 +23,7 @@ export const productSchema = z.object({
 export type Source = z.infer<typeof productSchema>;
 export type Mapping = {product_id:number; variation_id?:number};
 export type ImportInfo = {id:number; skus:Record<string,Mapping>; images:string[]; bulky:boolean};
-export type HhcStatus = {state:"preparing"|"sending"|"booked"|"rejected"|"check"; ref:string; ids?:number[]; statuses?:string[]};
+export type HhcStatus = {state:"awaiting_admin"|"preparing"|"sending"|"booked"|"rejected"|"check"; ref:string; ids?:number[]; statuses?:string[]};
 
 export function options(p:Source) {
   const out = /out of stock/i.test(p.stock_status_name??"");

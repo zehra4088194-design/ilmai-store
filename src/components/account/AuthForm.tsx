@@ -1,5 +1,6 @@
 "use client";
 
+import { getTurnstileToken } from "@/lib/recaptcha-client";
 import { useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
@@ -49,7 +50,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
     try {
       const supabase = createSupabaseBrowserClient();
       if (mode === "login") {
-        const { error: signInError } = await supabase.auth.signInWithPassword({ email, password });
+        const { error: signInError } = await supabase.auth.signInWithPassword({ email, password, options: { captchaToken: await getTurnstileToken(mode) } });
         if (signInError) throw signInError;
         await fetch("/api/cart/merge", { method: "POST" }).catch(() => {});
         try {
@@ -66,7 +67,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
         }
         router.refresh();
       } else {
-        const { data, error: signUpError } = await supabase.auth.signUp({ email, password });
+        const { data, error: signUpError } = await supabase.auth.signUp({ email, password, options: { captchaToken: await getTurnstileToken(mode) } });
         if (signUpError) throw signUpError;
         if (!data.session) {
           // Email confirmation is required before a session exists.

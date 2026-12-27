@@ -5,14 +5,14 @@ import { ValidationError, isAppError, parseOrThrow } from "@/lib/errors";
 import { logger } from "@/lib/logger";
 import { getClientAddress, rateLimiter } from "@/lib/rate-limit";
 import { orderAccessCookieName } from "@/services/OrderAccessService";
-import { verifyRecaptcha } from "@/lib/recaptcha";
+import { verifyTurnstile } from "@/lib/recaptcha";
 
 export async function POST(request: NextRequest) {
   try {
     const rate = await rateLimiter.check(`cod-checkout:${getClientAddress(request)}`, 10, 60);
     if (!rate.allowed) return NextResponse.json({ error: "Too many checkout attempts. Please try again shortly." }, { status: 429, headers: { "Retry-After": String(Math.max(1, Math.ceil((rate.resetAt.getTime() - Date.now()) / 1000))) } });
     const body = parseOrThrow(checkoutSchema, await request.json());
-    if (!await verifyRecaptcha(body.recaptchaToken, "checkout")) throw new ValidationError("Verification failed — please try again.");
+    if (!await verifyTurnstile(body.turnstileToken, "checkout")) throw new ValidationError("Verification failed — please try again.");
 
     const key = request.headers.get("idempotency-key");
     if (!key || !/^[a-f0-9-]{36}$/i.test(key)) throw new ValidationError("Missing checkout reference.");

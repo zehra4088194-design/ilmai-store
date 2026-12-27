@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import "server-only";
-import {prepareHhc,sendHhc} from "./HhcService";
-import {reference,type Mapping} from "@/lib/hhc";
+
+import {parcel,reference,type Mapping} from "@/lib/hhc";
 import {expired} from "@/lib/seller-plan";
 import { sellerParcel, shipments, courierReply } from "@/lib/dispatch";
 import { canCollect, pakistaniMobile } from "@/lib/cod";
@@ -54,7 +54,7 @@ export const OrderService = {
     if (error || !row) return false;
     const order=mapOrder(row);
     const mine=sellerParcel(order,sellerId);
-    if (!mine || (!order.parcels?.hhc && ["preparing","sending"].includes(row.metadata?.hhc?.state) && Date.now()-Date.parse(row.updated_at)<60000) || order.bookingPending || mine.tracking?.deliveredAt || !!mine.tracking!==delivered) return false;
+    if (!mine || order.hhc?.state==="awaiting_admin" || (!order.parcels?.hhc && ["preparing","sending"].includes(row.metadata?.hhc?.state) && Date.now()-Date.parse(row.updated_at)<60000) || order.bookingPending || mine.tracking?.deliveredAt || !!mine.tracking!==delivered) return false;
     const parsed=courierReply.safeParse(tracking);
     const now=new Date().toISOString();
     const parcel=mine.tracking ? {...mine.tracking,deliveredAt:now} : parsed.data;
@@ -215,7 +215,7 @@ export const OrderService = {
     const { data: row, error } = await db.from("orders").insert({ order_number: orderNumber, user_id: userId ?? null, status: "pending", payment_status: "pending", fulfillment_status: "unfulfilled", subtotal_minor: cart.subtotal.amountMinor, discount_minor: discount, shipping_minor: shipping, tax_minor: 0, total_minor: totalMinor, currency: cart.subtotal.currency, coupon_code: input.couponCode?.toUpperCase() ?? null, customer_email: input.customerEmail, customer_phone: input.customerPhone ?? null, customer_note: input.customerNote, checkout_idempotency_key: options.idempotencyKey ?? null, metadata: { local_variants: localVariants, ...(markaz.size?{markaz_skus:[...markaz.values()]}:{}), ...(hhcVariants.length ? {hhc_variants:hhcVariants,hhc:{state:"preparing"}} : {}), ...(cod ? { payment_method: "cod", cart_id: cart.id } : {}), ...(options.adReferral ? { ad_referral: options.adReferral } : {}), ...(cardFeeMinor > 0 ? { card_processing_fee_minor: cardFeeMinor } : {}) } }).select("id").single();
     if (error || !row) throw new Error(error?.message ?? "Order could not be created.");
     let completed:Order;
-    let payload:Awaited<ReturnType<typeof prepareHhc>>;
+
     try {
       const source = cart.items.map((item) => ({ order_id: row.id, product_id: item.productId, variant_id: item.variantId, product_name_snapshot: item.productTitle, variant_name_snapshot: item.variantName, product_type_snapshot: item.productType, sku_snapshot: markaz.get(item.variantId) ?? null, provider_price_id: item.providerPriceId ?? null, unit_price_snapshot_minor: item.unitPrice.amountMinor, quantity: item.quantity, line_total_minor: item.unitPrice.amountMinor * item.quantity }));
       const { error: itemError } = await db.from("order_items").insert(source);
@@ -235,15 +235,14 @@ export const OrderService = {
           i.productId && sellerProducts[i.productId] ? [[i.id,sellerProducts[i.productId]!]] : []));
         order.sellerLines=sellerLines;
         if (hhcVariants.length) {
-          payload=await prepareHhc(order,links,bulky);
-          if(!payload) throw new ValidationError("HHC items could not be matched.");
+          if(!parcel(order,links)) throw new ValidationError("HHC items could not be matched.");
           order.hhc={state:"preparing",ref:reference(row.id)};
         }
         const ready=await db.from("orders").update({metadata:{...full.metadata,...(order.hhc?{hhc:order.hhc}:{}),seller_ids:sellerIds,seller_lines:sellerLines}})
           .eq("id",row.id).eq("updated_at",full.updated_at).select("id").single();
         if (ready.error) throw new ValidationError("Unable to assign deliveries.");
       }
-      if (payload) {
+      if (hhcVariants.length) {
         await InventoryService.commitForOrder(row.id);
         // Two tabs may submit the same cart with different checkout keys.
         // Only the request that consumed these exact cart rows can book it.
@@ -260,8 +259,18 @@ export const OrderService = {
       await db.from("orders").delete().eq("id", row.id);
       throw cause;
     }
-    // External effects must never enter the compensating inventory/delete path.
-    if(payload) await sendHhc(row.id,payload).catch(()=>console.error("HHC needs review",row.id));
+    // Make confirmation possible only after inventory and the single-use cart claim succeed.
+    // Never compensate a lost acknowledgement of this write by deleting a confirmable order.
+    if(completed.hhc){
+      const pending={...completed.hhc,state:"awaiting_admin" as const};
+      const current=await db.from("orders").select("metadata,updated_at").eq("id",row.id).single();
+      if(!current.data)throw new ValidationError("Check your order before retrying.");
+      const saved=await db.from("orders").update({metadata:{...current.data.metadata,hhc:pending,hhc_source:{links,bulky}}})
+        .eq("id",row.id).eq("updated_at",current.data.updated_at).eq("status","pending")
+        .eq("metadata->hhc->>state","preparing").select("id").single();
+      if(saved.error)throw new ValidationError("Check your order before retrying.");
+      completed.hhc=pending;
+    }
     return completed;
   },
   async getById(orderId: string): Promise<Order> {

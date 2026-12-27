@@ -4,13 +4,15 @@ import {createSupabaseAdminClient} from "@/lib/supabase/server-admin";
 import {draft} from "@/lib/hhc";
 import {isAppError,parseOrThrow,ValidationError} from "@/lib/errors";
 import {adminCreateProductSchema} from "@/validators/product";
-import {activate,catalog,profiles,refreshHhc} from "@/services/HhcService";
+import {OrderService} from "@/services/OrderService";
+import {confirmHhc,activate,catalog,profiles,refreshHhc} from "@/services/HhcService";
 import {ProductService} from "@/services/ProductService";
 import {AuditLogService} from "@/services/AuditLogService";
 
 const query={search:z.string().trim().max(150),page:z.number().int().min(1).max(100000)};
 const price=z.number().int().min(0).max(1000000);
 const schema=z.discriminatedUnion("action",[
+  z.object({action:z.literal("confirm"),id:z.string().uuid()}),
   z.object({action:z.literal("activate")}),
   z.object({action:z.literal("profiles")}),
   z.object({action:z.literal("refresh"),id:z.string().uuid()}),
@@ -38,6 +40,9 @@ export async function POST(req:Request){
     if(!req.headers.get("content-type")?.startsWith("application/json")) throw new ValidationError("Expected JSON.");
     const input=parseOrThrow(schema,await req.json());
     switch(input.action){
+      case "confirm":
+        await confirmHhc(await OrderService.getByIdAdmin(input.id),admin.userId);
+        return Response.json({ok:true});
       case "activate":
         await activate();
         return Response.json({ok:true});

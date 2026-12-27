@@ -1,5 +1,6 @@
 "use client";
 
+import { getTurnstileToken } from "@/lib/recaptcha-client";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
@@ -29,6 +30,7 @@ export function ForgotPasswordForm() {
     try {
       const supabase = createSupabaseBrowserClient();
       const { error: resetError } = await supabase.auth.resetPasswordForEmail(normalizedEmail, {
+        captchaToken: await getTurnstileToken("recovery"),
         redirectTo: `${window.location.origin}/auth/callback`,
       });
 

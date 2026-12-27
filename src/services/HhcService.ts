@@ -63,16 +63,24 @@ export async function prepareHhc(order:Order,links:Record<string,Mapping>,bulky:
   }
 }
 
-// Only the creator reaches this function after checkout commits. Never repeat a POST on timeout.
-export async function sendHhc(orderId:string,payload:NonNullable<Awaited<ReturnType<typeof prepareHhc>>>){
+// The CAS below is the only way to reach the supplier order POST. Never
+// reset sending/check/rejected on timeout or on a lost response.
+export async function confirmHhc(order:Order, actorId:string){
   const db=createSupabaseAdminClient();
-  const {data:row}=await db.from("orders").select("metadata,updated_at").eq("id",orderId).single();
-  if(row?.metadata?.hhc?.state!=="preparing" || row.metadata.hhc.ref!==payload.order_ref_id) return;
+  const {data:row}=await db.from("orders").select("metadata,updated_at").eq("id",order.id).single();
+  const source=row?.metadata?.hhc_source;
+  if(!row || !source || order.hhc?.state!=="awaiting_admin" ||
+    row.metadata.hhc?.state!=="awaiting_admin" || row.metadata.hhc.ref!==reference(order.id))
+    throw new ValidationError("Already handled or not ready. Refresh requests.");
+  const payload=await prepareHhc(order,source.links,source.bulky);
+  if(!payload)throw new ValidationError("Missing HHC items.");
+  const orderId=order.id;
+  const metadata={...row.metadata,hhc_confirmed_by:actorId,hhc_confirmed_at:new Date().toISOString()};
   const sending:HhcStatus={state:"sending",ref:payload.order_ref_id};
-  const claim=await db.from("orders").update({status:"processing",metadata:{...row.metadata,hhc:sending}})
+  const claim=await db.from("orders").update({status:"processing",metadata:{...metadata,hhc:sending}})
     .eq("id",orderId).eq("updated_at",row.updated_at).eq("status","pending").eq("payment_status","pending")
-    .eq("metadata->hhc->>state","preparing").select("updated_at").maybeSingle();
-  if(!claim.data || claim.error) return;
+    .eq("metadata->hhc->>state","awaiting_admin").select("updated_at").maybeSingle();
+  if(!claim.data || claim.error) throw new ValidationError("Order changed. Refresh before taking further action.");
   let result:HhcStatus;
   try{
     const ids=confirmedIds(await request("orders",payload),sending.ref);
@@ -80,9 +88,9 @@ export async function sendHhc(orderId:string,payload:NonNullable<Awaited<ReturnT
   }catch(e){
     result={...sending,state:e instanceof Rejected?"rejected":"check"};
   }
-  const saved=await db.from("orders").update({metadata:{...row.metadata,hhc:result}})
+  const saved=await db.from("orders").update({metadata:{...metadata,hhc:result}})
     .eq("id",orderId).eq("updated_at",claim.data.updated_at).select("id").single();
-  if(saved.error) throw Error("Check HHC reference");
+  if(saved.error || result.state!=="booked") throw new ValidationError("Check HHC reference "+sending.ref+". Do not resend.");
 }
 
 export async function refreshHhc(orderId:string){

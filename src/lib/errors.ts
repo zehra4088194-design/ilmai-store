@@ -6,7 +6,7 @@
  * unknown/internal error to the client.
  */
 
-import type { ZodType, ZodTypeDef } from "zod";
+import type { ZodType } from "zod";
 
 export class AppError extends Error {
   readonly statusCode: number;
@@ -84,7 +84,7 @@ export function isAppError(error: unknown): error is AppError {
  * price field that didn't parse to a number). Use this instead of
  * `schema.parse(...)` wherever a request body/query is validated.
  */
-export function parseOrThrow<T>(schema: ZodType<T, ZodTypeDef, unknown>, data: unknown): T {
+export function parseOrThrow<T>(schema: ZodType<T>, data: unknown): T {
   const result = schema.safeParse(data);
   if (!result.success) {
     const issue = result.error.issues[0];

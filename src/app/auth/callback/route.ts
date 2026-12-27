@@ -19,7 +19,7 @@ import { AccountRoleService, safeStorePath } from "@/services/AccountRoleService
 export async function GET(request: NextRequest) {
   const code = request.nextUrl.searchParams.get("code");
   const next = request.nextUrl.searchParams.get("next");
-  const destination = next && next.startsWith("/") && !next.startsWith("//") ? next : "/auth/reset-password";
+  const destination = safeStorePath(next,"/auth/reset-password");
 
   if (!code) return safeRedirect(destination);
 

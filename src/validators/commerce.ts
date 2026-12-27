@@ -36,7 +36,7 @@ export const checkoutSchema = z.object({
   billingAddress: addressSchema.optional(),
   couponCode: z.string().max(40).optional(),
   customerNote: z.string().max(1000).optional(),
-  recaptchaToken: z.string().optional(),
+  turnstileToken: z.string().max(2048).optional(),
 });
 
 export const manualPaymentProofSchema = z.object({
@@ -92,7 +92,10 @@ export const bannerSchema = z.object({
   imageStorageKey: z.string().trim().max(500).optional(),
 });
 
-export const bannerUpdateSchema = bannerSchema.partial();
+export const bannerUpdateSchema = bannerSchema.extend({
+  priority: bannerSchema.shape.priority.removeDefault(),
+  isActive: bannerSchema.shape.isActive.removeDefault(),
+}).partial();
 
 export const promotionSchema = z.object({
   name: z.string().trim().min(1).max(160),
@@ -103,9 +106,15 @@ export const promotionSchema = z.object({
   isActive: z.boolean().default(true),
 });
 
-export const promotionUpdateSchema = promotionSchema.partial();
+export const promotionUpdateSchema = promotionSchema.extend({
+  isActive: promotionSchema.shape.isActive.removeDefault(),
+}).partial();
 
-export const couponUpdateSchema = couponSchema.partial().omit({ code: true });
+export const couponUpdateSchema = couponSchema.extend({
+  currency: couponSchema.shape.currency.removeDefault(),
+  minOrderMinor: couponSchema.shape.minOrderMinor.removeDefault(),
+  isActive: couponSchema.shape.isActive.removeDefault(),
+}).partial().omit({ code: true });
 
 export const reviewSchema = z.object({
   productId: z.string().uuid(),

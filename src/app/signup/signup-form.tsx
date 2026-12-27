@@ -5,7 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { ArrowRight, Loader2 } from "lucide-react";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
-import { getRecaptchaToken } from "@/lib/recaptcha-client";
+import { getTurnstileToken } from "@/lib/recaptcha-client";
 import { GoogleSignInButton } from "@/components/account/GoogleSignInButton";
 
 export function SignupForm() {
@@ -34,7 +34,7 @@ export function SignupForm() {
     setLoading(true);
     try {
       const supabase = createSupabaseBrowserClient();
-      const captchaToken = await getRecaptchaToken("signup");
+      const captchaToken = await getTurnstileToken("signup");
       const { data, error: signUpError } = await supabase.auth.signUp({
         email,
         password,
@@ -80,7 +80,7 @@ export function SignupForm() {
     setResent(false);
     try {
       const supabase = createSupabaseBrowserClient();
-      const { error: resendError } = await supabase.auth.resend({ type: "signup", email });
+      const { error: resendError } = await supabase.auth.resend({ type: "signup", email, options: { captchaToken: await getTurnstileToken("resend") } });
       if (resendError) throw new Error(resendError.message);
       setResent(true);
     } catch (err) {

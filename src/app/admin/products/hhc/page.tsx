@@ -83,7 +83,7 @@ export default function HhcPage(){
         </div>
         <label>Markup per unit (PKR)<input className="store-input mt-1 w-full" required type="number" min="0" max="1000000" value={margin} onChange={e=>setMargin(Number(e.target.value))}/></label>
         <label>Store delivery fee (PKR)<input className="store-input mt-1 w-full" required type="number" min="0" max="1000000" value={delivery} onChange={e=>setDelivery(Number(e.target.value))}/></label>
-        <p className="text-sm text-slate-600 sm:col-span-2">Include supplier charges and discounts in your markup. The store charges one delivery fee per cart. HHC costs are checked again at checkout.</p>
+        <p className="text-sm text-slate-600 sm:col-span-2">Include supplier charges and discounts in your markup. The store charges one delivery fee per cart. HHC costs are checked when an admin confirms the order.</p>
       </form>
       <p role="status" className="sticky top-2 z-10 rounded-xl bg-blue-950 px-4 py-3 text-white empty:hidden">{busy?"Working…":notice}</p>
       {(results||rows.length>0) && <section className="rounded-2xl border bg-white p-4">

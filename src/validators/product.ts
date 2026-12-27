@@ -53,7 +53,13 @@ export const adminCreateProductSchema = z.object({
   adGradeLevel: z.string().max(30).optional(),
 });
 
-export const adminUpdateProductSchema = adminCreateProductSchema.partial().extend({
+export const adminUpdateProductSchema = adminCreateProductSchema.extend({
+  status: adminCreateProductSchema.shape.status.removeDefault(),
+  currency: adminCreateProductSchema.shape.currency.removeDefault(),
+  deliveryFeeMinor: adminCreateProductSchema.shape.deliveryFeeMinor.removeDefault(),
+  isFeatured: adminCreateProductSchema.shape.isFeatured.removeDefault(),
+  categoryIds: adminCreateProductSchema.shape.categoryIds.removeDefault(),
+}).partial().extend({
   id: z.string().uuid(),
 });
 
@@ -80,7 +86,9 @@ export const categorySchema = z.object({
   sortOrder: z.number().int().default(0),
 });
 
-export const categoryUpdateSchema = categorySchema.partial();
+export const categoryUpdateSchema = categorySchema.extend({
+  sortOrder: categorySchema.shape.sortOrder.removeDefault(),
+}).partial();
 
 export const digitalFileMetadataSchema = z.object({
   fileName: z.string().min(1).max(255),
