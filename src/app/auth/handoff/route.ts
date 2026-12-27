@@ -2,99 +2,50 @@ import { NextRequest } from "next/server";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { createSupabaseAdminClient } from "@/lib/supabase/server-admin";
 import { verifyStoreHandoffToken } from "@/lib/auth/handoff";
+import { studyIdentity } from "@/lib/auth/study-claims";
 import { safeRedirect } from "@/lib/auth/safe-redirect";
-import { logger } from "@/lib/logger";
 import { AccountRoleService, safeStorePath } from "@/services/AccountRoleService";
 
-/**
- * GET /auth/handoff — the landing point for ilmai.study's "Store" link
- * (src/app/api/store-handoff/route.ts there mints the token). The two apps
- * run on separate Supabase Auth projects, so this signs the browser into the
- * matching (or newly created) store account instead of leaving the visitor
- * logged out. `profiles.ilmai_study_user_id` is the cross-link key.
- *
- * On any failure (missing/expired/tampered token, Supabase error) this falls
- * through to a plain logged-out redirect rather than an error page — a
- * broken handoff should never be worse than just landing on the store.
- */
-export async function GET(request: NextRequest) {
-  const token = request.nextUrl.searchParams.get("token");
-  const next = request.nextUrl.searchParams.get("next");
-  const destination = safeStorePath(next,"/");
-
-  const payload = token ? verifyStoreHandoffToken(token) : null;
-  if (!payload) {
-    return safeRedirect(destination);
+export async function GET(request:NextRequest){
+  const destination=safeStorePath(request.nextUrl.searchParams.get("next"),"/");
+  function finish(path=destination){
+    const response=safeRedirect(path);
+    response.headers.set("Cache-Control","private, no-store");
+    response.headers.set("Referrer-Policy","no-referrer");
+    return response;
   }
-
-  try {
-    const admin = createSupabaseAdminClient();
-
-    const { data: linked } = await admin
-      .from("profiles")
-      .select("id, full_name, avatar_url, ilmai_study_user_id")
-      .eq("ilmai_study_user_id", payload.sub)
-      .maybeSingle();
-
-    let userId = linked?.id as string | undefined;
-
-    let hashedToken: string | undefined;
-    let resolvedEmail = payload.email;
-
-    if (userId) {
-      const { data: existingUser, error: getUserError } = await admin.auth.admin.getUserById(userId);
-      if (getUserError || !existingUser?.user?.email) throw getUserError ?? new Error("Linked store user not found.");
-      resolvedEmail = existingUser.user.email;
-    }
-
-    const link = await admin.auth.admin.generateLink(
-      userId
-        ? { type: "magiclink", email: resolvedEmail }
-        : { type: "magiclink", email: payload.email }
-    );
-
-    if (link.error || !link.data?.properties?.hashed_token) {
-      const { data: created, error: createError } = await admin.auth.admin.createUser({
-        email: payload.email,
-        email_confirm: true,
-        user_metadata: { full_name: payload.fullName, avatar_url: payload.avatarUrl },
-      });
-      if (createError || !created?.user) throw createError ?? new Error("Store account could not be created.");
-      userId = created.user.id;
-      const retry = await admin.auth.admin.generateLink({ type: "magiclink", email: payload.email });
-      if (retry.error || !retry.data?.properties?.hashed_token) {
-        throw retry.error ?? new Error("Sign-in link could not be generated.");
-      }
-      hashedToken = retry.data.properties.hashed_token;
-    } else {
-      userId = link.data.user?.id ?? userId;
-      hashedToken = link.data.properties.hashed_token;
-    }
-
-    if (!userId || !hashedToken) throw new Error("Handoff could not resolve a store account.");
-
-    const profileUpdates: Record<string, unknown> = {};
-    if (!linked || !linked.ilmai_study_user_id) profileUpdates.ilmai_study_user_id = payload.sub;
-    if (!linked?.full_name && payload.fullName) profileUpdates.full_name = payload.fullName;
-    if (!linked?.avatar_url && payload.avatarUrl) profileUpdates.avatar_url = payload.avatarUrl;
-    if (Object.keys(profileUpdates).length) {
-      await admin.from("profiles").update(profileUpdates).eq("id", userId);
-    }
-
-    const supabase = await createSupabaseServerClient();
-    const { error: verifyError } = await supabase.auth.verifyOtp({
-      type: "magiclink",
-      token_hash: hashedToken,
-      email: resolvedEmail,
+  const payload=verifyStoreHandoffToken(request.nextUrl.searchParams.get("token")??"");
+  if(!payload)return finish();
+  try{
+    const session=await createSupabaseServerClient();
+    if((await session.auth.getUser()).data.user)return finish();
+    const admin=createSupabaseAdminClient();
+    const receipt=await admin.from("study_handoff_receipts").insert({
+      jti:payload.jti,expires_at:new Date(payload.exp).toISOString()
     });
-    if (verifyError) throw verifyError;
-
-    const { data: authUser, error: authUserError } = await admin.auth.admin.getUserById(userId);
-    if (authUserError || !authUser.user) throw authUserError ?? new Error("Store account could not be loaded.");
-
-    return safeRedirect(await AccountRoleService.destinationFor(authUser.user, destination));
-  } catch (error) {
-    logger.error("GET /auth/handoff failed", { error: error instanceof Error ? error.message : String(error) });
-    return safeRedirect(destination);
-  }
+    if(receipt.error)return finish();
+    await admin.from("study_handoff_receipts").delete().lt("expires_at",new Date(Date.now()-86400000).toISOString());
+    const linked=await admin.from("profiles").select("id").eq("ilmai_study_user_id",payload.sub).maybeSingle();
+    if(linked.error)return finish();
+    // createUser rejects email collisions. Never recover a collision using generateLink.
+    const resolved=linked.data?await admin.auth.admin.getUserById(linked.data.id):
+      await admin.auth.admin.createUser({email:payload.email,email_confirm:true,app_metadata:{store_study_subject:payload.sub}});
+    const user=resolved.data.user;
+    if(resolved.error||!user||!studyIdentity(payload,user))return finish();
+    const role=await admin.from("admin_users").select("user_id").eq("user_id",user.id).maybeSingle();
+    if(role.error||role.data)return finish();
+    if(!linked.data){
+      const bind=await admin.from("profiles").update({ilmai_study_user_id:payload.sub})
+        .eq("id",user.id).is("ilmai_study_user_id",null).select("id").single();
+      if(bind.error||!bind.data)return finish();
+    }
+    const link=await admin.auth.admin.generateLink({type:"magiclink",email:payload.email});
+    if(link.error||link.data.user.id!==user.id||!studyIdentity(payload,link.data.user)||Date.now()>=payload.exp)return finish();
+    const verified=await session.auth.verifyOtp({type:"magiclink",token_hash:link.data.properties.hashed_token});
+    if(verified.error||verified.data.user?.id!==user.id){
+      await session.auth.signOut({scope:"local"});
+      return finish();
+    }
+    return finish(await AccountRoleService.destinationFor(user,destination));
+  }catch{return finish();}
 }
