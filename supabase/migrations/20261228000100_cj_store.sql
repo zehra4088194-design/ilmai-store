@@ -136,3 +136,6 @@ alter table public.cj_import_jobs alter column company_id drop not null, alter c
  add constraint cj_import_kind check ((company_id is null) <> (brand_id is null));
 create unique index cj_one_brand_import on public.cj_import_jobs(brand_id,category_id,origin)
  where status in ('queued','paused');
+
+-- Admin-only endpoints require explicit deletion. Order FKs still restrict deletion.
+grant delete on public.cj_products,public.gelato_products to service_role;

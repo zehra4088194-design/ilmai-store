@@ -8,20 +8,26 @@ import { Catalog, Card } from "./Catalog";
 export default async function CJPage({
   searchParams,
 }: {
-  searchParams: Promise<{ page?: string }>;
+  searchParams: Promise<{ page?: string; item?: string }>;
 }) {
   await requireAdmin();
   const page = Math.max(
     1,
     Math.min(100000, Math.floor(Number((await searchParams).page) || 1)),
   );
+  const item = (await searchParams).item;
   const client = db(),
     [items, settings] = await Promise.all([
-      client
-        .from("cj_products")
-        .select("*", { count: "exact" })
-        .order("created_at", { ascending: false })
-        .range((page - 1) * 18, page * 18 - 1),
+      item && /^[a-fA-F0-9-]{36}$/.test(item)
+        ? client
+            .from("cj_products")
+            .select("*", { count: "exact" })
+            .eq("id", item)
+        : client
+            .from("cj_products")
+            .select("*", { count: "exact" })
+            .order("created_at", { ascending: false })
+            .range((page - 1) * 18, page * 18 - 1),
       client
         .from("cj_settings")
         .select("auto_hide,auto_sync,last_run,report")
@@ -71,7 +77,15 @@ export default async function CJPage({
             categories={categories.data ?? []}
           />
           <h2 className="text-2xl font-bold" id="listings">
-            Your listings · {items.count}
+            Your listings · {items.count}{" "}
+            {item && (
+              <Link
+                href="/admin/products/cj#listings"
+                className="text-sm font-medium text-teal-800"
+              >
+                View all →
+              </Link>
+            )}
           </h2>
           {!items.data.length && <p>Your imported drafts will appear here.</p>}
           {await Promise.all(
