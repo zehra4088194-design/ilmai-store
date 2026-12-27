@@ -6,7 +6,23 @@ import type { Order } from "@/types/domain";
 const id = z.coerce.number().int().positive().safe();
 const flag = z.union([z.boolean(),z.literal(1),z.literal(0),z.literal("1"),z.literal("0")])
   .transform(x=>x===true || x===1 || x==="1");
-export const profileSchema = z.object({id, bpName:z.string(), isVerified:flag, bpDefault:flag.optional()});
+export const profileSchema = z.object({id, bpName:z.string(), isVerified:flag, bpDefault:flag.optional(),
+  bpActive:flag.optional(), bp_active:flag.optional()});
+
+// HHC's default profile listing is active and verified. Text boolean
+// query filters can return empty profiles or reject a product search.
+export const profilePath="businessProfiles?paginate=100";
+export function verifiedProfiles(payload:unknown){
+  return z.object({data:z.array(profileSchema)}).parse(payload).data
+    .filter(p=>p.isVerified && p.bpActive!==false && p.bp_active!==false);
+}
+export function catalogPath(search:string,page:number){
+  const query=new URLSearchParams();
+  if(search.trim()) query.set("search",search.trim());
+  query.set("page",String(page));
+  query.set("paginate","20");
+  return "products?"+query;
+}
 const quantity = z.coerce.number().int().nonnegative().nullish();
 const variant = z.object({
   id, name:z.string().nullish(), status:z.coerce.number(), quantity,
@@ -18,7 +34,9 @@ export const productSchema = z.object({
   description:z.string().nullish(), wholesalePrice:z.coerce.number().nullish(),
   salePrice:z.coerce.number().nullish(), quantity, store_name:z.string().nullish(),
   stock_status_name:z.string().nullish(), product_thumbnail:z.string().nullish(),
-  product_galleries:z.array(z.string()).nullish(), variations:z.array(variant).nullish()
+  product_galleries:z.array(z.string()).nullish(), variations:z.preprocess(value=>Array.isArray(value)
+    ? value.filter(v=>v?.status===1 || v?.status==="1" || v?.status===true)
+    : value,z.array(variant).nullish())
 });
 export type Source = z.infer<typeof productSchema>;
 export type Mapping = {product_id:number; variation_id?:number};

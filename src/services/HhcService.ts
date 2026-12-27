@@ -1,7 +1,7 @@
 import "server-only";
 import {z} from "zod";
 import {ValidationError} from "@/lib/errors";
-import {cityCode,confirmedIds,parcel,productSchema,profileSchema,reference,type Mapping,type HhcStatus} from "@/lib/hhc";
+import {cityCode,confirmedIds,parcel,productSchema,profilePath,verifiedProfiles,catalogPath,reference,type Mapping,type HhcStatus} from "@/lib/hhc";
 import type {Order} from "@/types/domain";
 import {createSupabaseAdminClient} from "@/lib/supabase/server-admin";
 
@@ -16,7 +16,14 @@ async function request(path:string,body?:unknown):Promise<unknown>{
     headers:{"app-key":key,"User-Agent":"IlmAIStore/1.0","Content-Type":"application/json",Accept:"application/json"},
     body:body?JSON.stringify(body):undefined
   });
-  if([403,422,429].includes(response.status)) throw new Rejected("HHC declined the request ("+response.status+"). Check activation, stock, city and price.");
+  if(response.status===403 && path==="verify_app_key")
+    throw new Rejected("HHC activation declined (403). The key may already be active. Try Check business profiles before activating again.");
+  if(response.status===403 && !body)
+    throw new Rejected("HHC denied access (403). Check the configured app key and its permissions.");
+  if(response.status===422 && !body)
+    throw new Rejected("HHC rejected the query parameters (422).");
+  if(response.status===429) throw new Rejected("HHC rate limit reached (429). Please wait before trying again.");
+  if([403,422].includes(response.status)) throw new Rejected("HHC declined the request ("+response.status+"). Check activation, stock, city and price.");
   if(!response.ok) throw Error("HHC unavailable");
   return response.json();
 }
@@ -27,8 +34,7 @@ export async function activate(){
 }
 
 export async function catalog(search:string,page:number){
-  const query=new URLSearchParams({search,page:String(page),paginate:"20",variation_status:"true"});
-  const result=z.object({data:z.array(z.unknown()),last_page:z.coerce.number()}).parse(await request("products?"+query));
+  const result=z.object({data:z.array(z.unknown()),last_page:z.coerce.number()}).parse(await request(catalogPath(search,page)));
   const products=result.data.flatMap(item=>{
     const parsed=productSchema.safeParse(item);
     return parsed.success?[parsed.data]:[];
@@ -37,8 +43,7 @@ export async function catalog(search:string,page:number){
 }
 
 export async function profiles(){
-  const result=z.object({data:z.array(profileSchema)}).parse(await request("businessProfiles?bp_active=true&paginate=100"));
-  return result.data.filter(p=>p.isVerified);
+  return verifiedProfiles(await request(profilePath));
 }
 
 export async function prepareHhc(order:Order,links:Record<string,Mapping>,bulky:boolean){

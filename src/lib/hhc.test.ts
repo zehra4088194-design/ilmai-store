@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {cityCode,confirmedIds,draft,parcel,productSchema,reference} from "./hhc";
+import {catalogPath,profilePath,verifiedProfiles,cityCode,confirmedIds,draft,parcel,productSchema,reference} from "./hhc";
 import {adminCreateProductSchema} from "../validators/product";
 import {shipments,sellerParcel} from "./dispatch";
 import {bookingPayload} from "./flaship";
@@ -80,4 +80,22 @@ test("Markaz SKUs stay manual in mixed COD orders",()=>{
 test("A mixed COD order cannot be dispatched by sellers before admin confirmation",()=>{
   assert.equal(sellerParcel({...order,hhc:{state:"awaiting_admin",ref:"R"}},"account"),undefined);
   assert.ok(sellerParcel({...order,hhc:{state:"booked",ref:"R"}},"account"));
+});
+
+test("HHC reads omit optional boolean filters and encode search terms",()=>{
+  assert.equal(catalogPath("watches",1),"products?search=watches&page=1&paginate=20");
+  assert.equal(catalogPath("  ",2),"products?page=2&paginate=20");
+  assert.equal(catalogPath("A&B",3),"products?search=A%26B&page=3&paginate=20");
+  assert.equal(profilePath,"businessProfiles?paginate=100");
+});
+test("HHC profiles exclude unverified and explicitly inactive entries",()=>{
+  const p={id:1,bpName:"Store",isVerified:"1"};
+  assert.deepEqual(verifiedProfiles({data:[p,{...p,id:2,isVerified:"0"},
+    {...p,id:3,bpActive:false},{...p,id:4,bp_active:0}]}).map(x=>x.id),[1]);
+});
+test("Disabled variations with zero prices cannot hide an enabled option or leak images",()=>{
+  const product=productSchema.parse({id:3,name:"Watch",type:"variable",variations:[
+    {id:4,status:"1",sale_price:200},{id:5,status:0,sale_price:0,product_thumbnail:"https://example.org/disabled.jpg"}
+  ]});
+  assert.deepEqual(product.variations?.map(v=>v.id),[4]);
 });
