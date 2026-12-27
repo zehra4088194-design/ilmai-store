@@ -33,7 +33,7 @@ export function StudyBasketBar() {
       .then((nextCart) => {
         if (!cancelled && !receivedUpdate) {
           setCart(nextCart);
-          setIsOpen(nextCart.items.length > 0);
+          setIsOpen(nextCart.items.length > 0 && window.innerWidth >= 768);
         }
       })
       .catch((error: unknown) => {
@@ -57,14 +57,14 @@ export function StudyBasketBar() {
 
   if (!count) {
     return loadError ? (
-      <div role="alert" className="fixed bottom-4 right-4 z-30 max-w-sm rounded-2xl border border-red-200 bg-[var(--surface-strong)] p-4 text-sm font-semibold text-red-800 shadow-xl">
+      <div role="alert" className="floating-basket fixed bottom-4 right-4 z-30 max-w-sm rounded-2xl border border-red-200 bg-[var(--surface-strong)] p-4 text-sm font-semibold text-red-800 shadow-xl">
         {loadError}
       </div>
     ) : null;
   }
 
   return (
-    <div className="fixed bottom-4 right-4 z-30 flex w-[min(360px,calc(100vw-2rem))] flex-col items-end gap-3 sm:bottom-6 sm:right-6">
+    <div className="floating-basket fixed bottom-4 right-4 z-30 flex w-[min(360px,calc(100vw-2rem))] flex-col items-end gap-3 sm:bottom-6 sm:right-6">
       {isOpen && (
         <section aria-label="Your study basket" className="w-full overflow-hidden rounded-3xl border border-[var(--border)] bg-[var(--surface-strong)] shadow-[0_18px_55px_rgba(11,29,58,.2)]">
           <div className="flex items-center gap-3 bg-[var(--chrome)] p-4 text-white">

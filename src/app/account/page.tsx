@@ -127,7 +127,7 @@ export default async function AccountPage() {
         )}
 
         <div className="mt-10 grid gap-6">
-          <WishlistSection initialProducts={wishlistProducts} />
+          <div id="wishlist"><WishlistSection initialProducts={wishlistProducts} /></div>
           <AddressBook initialAddresses={addresses} />
           {referral ? <ReferralCard code={referral[0]} conversionCount={referral[1]} /> : (
             <p className="rounded-2xl bg-white p-6">Your referral link is temporarily unavailable. Try again later.</p>

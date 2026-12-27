@@ -2,7 +2,17 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ChevronDown, Heart, LifeBuoy, Loader2, LogOut, Menu, PackageSearch, Phone, Search, Star, UserRound, X } from "lucide-react";
+import {
+  ChevronDown,
+  Heart,
+  Loader2,
+  LogOut,
+  Menu,
+  Search,
+  ShoppingBag,
+  UserRound,
+  X,
+} from "lucide-react";
 import { useEffect, useState } from "react";
 import { CartBadge } from "@/components/store/cart-badge";
 import { StudyBasketBar } from "@/components/store/study-basket-bar";
@@ -24,10 +34,14 @@ const NAV_LINKS: Array<[string, string]> = [
   ["International", "/international"],
   ["IlmAI Notes", "/store/ilm-ai-notes"],
   ["Request University Notes", "/store/university-note-request"],
-  ...(PHYSICAL_GOODS_ENABLED ? [["Accessories", "/store?type=physical"] as [string,string]] : []),
+  ...(PHYSICAL_GOODS_ENABLED
+    ? [["Accessories", "/store?type=physical"] as [string, string]]
+    : []),
   ["Software", "/store?type=app"],
   ["Digital Products", "/store?category=digital"],
-  ...(PHYSICAL_GOODS_ENABLED ? [["Books", "/store?category=books"] as [string, string]] : []),
+  ...(PHYSICAL_GOODS_ENABLED
+    ? [["Books", "/store?category=books"] as [string, string]]
+    : []),
   ["Courses", "/store?category=courses"],
   ["Bundles", "/store?category=bundles"],
 ];
@@ -44,7 +58,7 @@ const FALLBACK_CATEGORY_LINKS: Array<[string, string]> = [
 export function StoreHeader({ initialSearch = "", categories = [] }: Props) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
-  const [catOpen, setCatOpen] = useState(false);
+
   const [query, setQuery] = useState(initialSearch);
   const [email, setEmail] = useState<string | null | undefined>(undefined); // undefined = still checking
   const [signingOut, setSigningOut] = useState(false);
@@ -53,10 +67,14 @@ export function StoreHeader({ initialSearch = "", categories = [] }: Props) {
 
   useEffect(() => {
     const supabase = createSupabaseBrowserClient();
-    supabase.auth.getUser().then(({ data }) => setEmail(data.user?.email ?? null));
-    const { data: subscription } = supabase.auth.onAuthStateChange((_event, session) => {
-      setEmail(session?.user?.email ?? null);
-    });
+    supabase.auth
+      .getUser()
+      .then(({ data }) => setEmail(data.user?.email ?? null));
+    const { data: subscription } = supabase.auth.onAuthStateChange(
+      (_event, session) => {
+        setEmail(session?.user?.email ?? null);
+      },
+    );
     return () => subscription.subscription.unsubscribe();
   }, []);
 
@@ -68,140 +86,139 @@ export function StoreHeader({ initialSearch = "", categories = [] }: Props) {
     router.refresh();
   }
 
+  useEffect(() => {
+    if (!open) return;
+    function close(e: KeyboardEvent) {
+      if (e.key === "Escape") setOpen(false);
+    }
+    document.addEventListener("keydown", close);
+    return () => document.removeEventListener("keydown", close);
+  }, [open]);
   return (
     <>
-    <header className="sticky top-0 z-40">
-      {/* Utility bar */}
-      <div className="utility-bar hidden sm:block">
-        <div className="store-container flex min-h-9 items-center justify-between gap-4">
-          <span className="inline-flex items-center gap-1.5"><Star size={12} className="text-[var(--brand-primary)]" fill="currentColor" /> IlmAI Store · Pakistan</span>
-          <span className="inline-flex items-center gap-1.5 text-[var(--brand-primary)]"><PackageSearch size={13} /> {PHYSICAL_GOODS_ENABLED ? "Delivery calculated at checkout" : "Instant access after checkout"}</span>
-          <span className="flex items-center gap-4">
-            <Link href="/orders" className="inline-flex items-center gap-1.5 hover:text-[var(--brand-primary)]"><PackageSearch size={12} /> Track order</Link>
-            <a href={`mailto:${siteConfig.supportEmail}`} className="inline-flex items-center gap-1.5 hover:text-[var(--brand-primary)]"><LifeBuoy size={12} /> Help</a>
-            <a href={`mailto:${siteConfig.supportEmail}`} className="inline-flex items-center gap-1.5 hover:text-[var(--brand-primary)]"><Phone size={12} /> Contact us</a>
-          </span>
-        </div>
-      </div>
-
-      {/* Main bar: logo + search + account icons */}
-      <div className="border-b border-[var(--border)] bg-[var(--surface-strong)]">
-        <div className="store-container flex min-h-[76px] items-center gap-4">
-          <Link href="/" className="flex items-center gap-2.5 shrink-0" aria-label="IlmAI Store home">
-            <span className="text-xl font-black tracking-[-.04em] text-[var(--foreground)]">IlmAI</span>
-            <span className="rounded-md bg-[var(--brand-primary)] px-2 py-1 text-[11px] font-black uppercase tracking-[.06em] text-white">.store</span>
+      <header className="boutique-header">
+        <div className="store-container boutique-row">
+          <Link
+            href="/"
+            className="boutique-logo"
+            aria-label="IlmAI Store home"
+          >
+            <span>
+              <ShoppingBag size={21} strokeWidth={2} />
+            </span>
+            IlmAI <b>Store</b>
           </Link>
-
-          <form action="/store" method="GET" className="hidden min-w-0 flex-1 items-stretch overflow-hidden rounded-xl border border-[var(--border)] md:flex">
-            <label className="hidden items-center gap-1.5 border-r border-[var(--border)] bg-[var(--gray)] px-3 text-xs font-bold text-[#64748B] lg:flex">
-              All Categories <ChevronDown size={13} />
-            </label>
-            <input
-              name="search"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder={PHYSICAL_GOODS_ENABLED ? "Search books, notes, accessories…" : "Search for notes, courses, test series…"}
-              className="min-w-0 flex-1 border-0 px-4 text-sm text-[var(--foreground)] outline-none"
-            />
-            <button type="submit" aria-label="Search" className="grid w-14 shrink-0 place-items-center bg-[var(--brand-primary)] text-white transition hover:bg-[var(--brand-primary-dark)]">
+          <nav className="wide-links" aria-label="Shop">
+            <Link href="/store">Shop</Link>
+            <Link href="/store/ilm-ai-notes">Study notes</Link>
+            <Link href="/international">International</Link>
+            <button
+              aria-expanded={open}
+              aria-controls="shop-menu"
+              onClick={() => setOpen(!open)}
+            >
+              More <ChevronDown size={14} />
+            </button>
+          </nav>
+          <form action="/store" role="search" className="boutique-search">
+            <button aria-label="Search">
               <Search size={18} />
             </button>
+            <input
+              name="search"
+              type="search"
+              aria-label="Search the store"
+              placeholder="Search products and notes"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+            />
           </form>
-
-          <div className="ml-auto flex items-center gap-1.5 sm:gap-3">
-            <Link href="/account" className="hidden items-center gap-2 text-xs font-bold text-[var(--foreground)] sm:flex" aria-label="Wishlist">
-              <Heart size={19} /> <span className="hidden lg:inline">Wishlist</span>
+          <div className="boutique-actions">
+            <Link
+              className="wide-action"
+              href="/account#wishlist"
+              aria-label="Wishlist"
+            >
+              <Heart size={21} />
             </Link>
             <CartBadge />
-            {email ? (
-              <div className="hidden items-center gap-2 sm:flex">
-                <Link href="/account" className="flex items-center gap-2 text-xs font-bold text-[var(--foreground)]" aria-label="Account">
-                  <UserRound size={19} /> <span className="hidden max-w-[120px] truncate lg:inline">{email}</span>
-                </Link>
-                <button onClick={signOut} disabled={signingOut} aria-label="Sign out" title="Sign out" className="icon-button h-9 w-9">
-                  {signingOut ? <Loader2 size={15} className="animate-spin" /> : <LogOut size={15} />}
-                </button>
-              </div>
-            ) : email === null ? (
-              <Link href="/login" className="hidden items-center gap-2 text-xs font-bold text-[var(--foreground)] sm:flex" aria-label="Sign in">
-                <UserRound size={19} /> <span className="hidden lg:inline">Sign in</span>
-              </Link>
-            ) : (
-              <span className="hidden h-9 w-9 sm:block" aria-hidden />
-            )}
-            <button onClick={() => setOpen((v) => !v)} className="icon-button md:hidden" aria-label="Menu">
-              {open ? <X size={19} /> : <Menu size={19} />}
+            <Link
+              className="wide-action"
+              aria-label={email ? "My account" : "Sign in"}
+              href={email === null ? "/login" : "/account"}
+            >
+              <UserRound size={21} />
+            </Link>
+            <button
+              className="small-menu"
+              aria-expanded={open}
+              aria-controls="shop-menu"
+              onClick={() => setOpen(!open)}
+              aria-label={open ? "Close menu" : "Menu"}
+            >
+              {open ? <X /> : <Menu />}
             </button>
           </div>
         </div>
-
-        <form action="/store" method="GET" className="store-container flex items-stretch overflow-hidden rounded-xl border border-[var(--border)] pb-3 md:hidden">
-          <input name="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search the store…" className="min-w-0 flex-1 border-0 px-4 text-sm outline-none" />
-          <button type="submit" aria-label="Search" className="grid w-12 shrink-0 place-items-center bg-[var(--brand-primary)] text-white"><Search size={16} /></button>
-        </form>
-      </div>
-
-      {/* Category nav bar */}
-      <div className="category-nav-bar hidden md:block">
-        <div className="store-container flex min-h-[52px] items-center gap-8">
-          <div className="relative">
+        {open && (
+          <>
             <button
-              onClick={() => setCatOpen((v) => !v)}
-              className="flex items-center gap-2 rounded-lg bg-[var(--brand-primary)] px-4 py-2.5 text-xs font-black text-white"
+              className="menu-shadow"
+              aria-label="Dismiss menu"
+              onClick={() => setOpen(false)}
+            />
+            <nav
+              id="shop-menu"
+              className="store-container boutique-menu"
+              aria-label="All store links"
             >
-              <Menu size={15} /> All Categories <ChevronDown size={13} />
-            </button>
-            {catOpen && (
-              <div className="absolute left-0 top-full z-50 mt-2 w-64 overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--surface-strong)] py-2 shadow-2xl">
-                <Link href="/store?type=app" onClick={() => setCatOpen(false)} className="block px-4 py-2.5 text-sm font-semibold text-[var(--foreground)] transition hover:bg-[var(--gray)]">
-                  Softwares
-                </Link>
-                {(categories.length ? categories : []).map((c) => (
-                  <Link key={c.id} href={`/store?category=${encodeURIComponent(c.slug)}`} onClick={() => setCatOpen(false)} className="block px-4 py-2.5 text-sm font-semibold text-[var(--foreground)] transition hover:bg-[var(--gray)]">
-                    {c.name}
-                  </Link>
-                ))}
-                {!categories.length && FALLBACK_CATEGORY_LINKS.map(([label, slug]) => (
-                  <Link key={label} href={`/store?category=${encodeURIComponent(slug)}`} onClick={() => setCatOpen(false)} className="block px-4 py-2.5 text-sm font-semibold text-[var(--foreground)] hover:bg-[var(--gray)]">
+              <div>
+                <strong>Browse</strong>
+                {NAV_LINKS.map(([label, href]) => (
+                  <Link key={label} href={href} onClick={() => setOpen(false)}>
                     {label}
                   </Link>
                 ))}
               </div>
-            )}
-          </div>
-          <nav className="flex items-center gap-5 overflow-x-auto whitespace-nowrap">
-            {NAV_LINKS.map(([label, href]) => (
-              <Link key={label} href={href} className="category-nav-link">{label}</Link>
-            ))}
-          </nav>
-        </div>
-      </div>
-
-      {open && (
-        <div className="border-t border-[var(--border)] bg-[var(--gray)] md:hidden">
-          <nav className="store-container grid gap-2 py-5">
-            {[...NAV_LINKS, ["My account", "/account"] as [string, string], ["Study Basket", "/cart"] as [string, string]].map(([label, href]) => (
-              <Link key={label} href={href} onClick={() => setOpen(false)} className="rounded-2xl border border-[var(--border)] bg-[var(--surface-strong)] px-4 py-3 text-sm font-bold text-[var(--foreground)]">
-                {label}
-              </Link>
-            ))}
-            {email ? (
-              <button
-                onClick={() => { setOpen(false); signOut(); }}
-                className="rounded-2xl border border-[var(--border)] bg-[var(--surface-strong)] px-4 py-3 text-left text-sm font-bold text-[#a13f3f]"
-              >
-                Sign out ({email})
-              </button>
-            ) : (
-              <Link href="/login" onClick={() => setOpen(false)} className="rounded-2xl border border-[var(--border)] bg-[var(--surface-strong)] px-4 py-3 text-sm font-bold text-[var(--foreground)]">
-                Sign in
-              </Link>
-            )}
-          </nav>
-        </div>
-      )}
-    </header>
-    <StudyBasketBar />
+              <div>
+                <strong>Categories</strong>
+                {(categories.length
+                  ? categories.map((c) => [c.name, c.slug] as const)
+                  : FALLBACK_CATEGORY_LINKS
+                ).map(([name, slug]) => (
+                  <Link
+                    key={slug}
+                    href={"/store?category=" + encodeURIComponent(slug)}
+                    onClick={() => setOpen(false)}
+                  >
+                    {name}
+                  </Link>
+                ))}
+              </div>
+              <div>
+                <strong>Your store</strong>
+                <Link href="/account">Account</Link>
+                <Link href="/orders">Track orders</Link>
+                <Link href="/account#wishlist">Wishlist</Link>
+                <Link href="/cart">Basket</Link>
+                <Link href="/install">Install the app</Link>
+                <a href={"mailto:" + siteConfig.supportEmail}>
+                  Contact support
+                </a>
+                {email ? (
+                  <button onClick={signOut} disabled={signingOut}>
+                    {signingOut ? <Loader2 size={16} /> : <LogOut size={16} />}{" "}
+                    Sign out
+                  </button>
+                ) : (
+                  <Link href="/login">Sign in</Link>
+                )}
+              </div>
+            </nav>
+          </>
+        )}
+      </header>
+      <StudyBasketBar />
     </>
   );
 }
