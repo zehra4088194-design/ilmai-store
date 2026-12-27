@@ -48,3 +48,13 @@ COD commits inventory when ordered. Cancel an unshipped pending order to restock
 After every parcel has tracking, delivery and full remittance, enter the receipt reference and select Confirm cash received. Check orders.metadata.cod_receipt and payment_status against your statement. There is no automated supplier stock sync or cash reconciliation.
 
 Before release keep Flaship disabled. Test guest and signed-in checkout, stock, rejection of retired payment endpoints and digital-only products, invalid phones, and a mixed COD basket. Verify separate tracking, totals, cancellation, return and settlement with test records. Run npm run typecheck, npm run lint, npm run build and the unit tests. Disable both flags and redeploy to stop new COD orders and API bookings. Reconcile outstanding shipments before rolling back code.
+
+## HHC supplier fulfillment
+
+In Coolify set the web runtime secret HHC_APP_KEY to a fresh HHC app key registered to https://ilmai.store. Both Compose files pass it through. HHC_BP_ID is optional. If set it must be the ID of an active verified business profile, not the App ID. Without it the default verified profile or sole verified profile is used. Preserve all previous COD and Flaship settings. No schema change.
+
+After redeploy open Admin → Products → Import from HHC. Activate a new key once, then check business profiles. Search and import drafts. Set per-unit markup and the store's delivery fee in whole PKR. Choose bulky when needed. Only enabled variants are imported. Stock and images are a snapshot with remote images as fallback until a local photo is uploaded. Review availability, SKU, prices, category and content rights before publishing. Imported products remain HHC when edited. Never copy a key into product fields.
+
+For HHC items only, checkout matches the city to a courier city, checks the supplier quote, then submits one COD order after inventory commit and cart consumption. Multiple HHC stores may split this into multiple shipments. The store's existing single delivery charge goes to the first parcel (local, manual, HHC, then seller), so include supplier costs in the markup. Orders that cannot cover HHC's quote are refused before supplier submission.
+
+Use Admin → Orders to inspect HHC references and refresh supplier status. Booking is not delivery. Verify courier tracking and enter it manually. Complete cancellations, returns and reattempts on HHC before any corresponding local adjustment. For rejected, check, or stuck preparing/sending states reconcile in HHC by reference before manual intervention. No blind repeat bookings. Keep normal local, manual and seller tracking and cash reconciliation. Unpublish HHC listings to pause new supplier orders.

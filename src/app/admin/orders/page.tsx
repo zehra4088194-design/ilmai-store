@@ -1,5 +1,6 @@
 import { shipments } from "@/lib/dispatch";
 import {flashipConfig} from "@/lib/flaship";
+import {HhcBooking} from "@/components/admin/HhcBooking";
 import { Dispatch } from "@/components/admin/Dispatch";
 import { OrderService } from "@/services/OrderService";
 import { ManualPaymentService } from "@/services/ManualPaymentService";
@@ -35,6 +36,7 @@ export default async function AdminOrdersPage() {
               {order.paymentStatus === "pending" && (order.status === "pending" || (order.status === "processing" && order.paymentProvider !== "cod")) && <CancelOrderButton orderId={order.id} />}
             </div>
           </div>
+          {order.hhc && <HhcBooking id={order.id} booking={order.hhc}/>}
           {order.shippingAddress && <details className="mt-4 text-sm"><summary className="cursor-pointer font-semibold">Delivery details</summary><p>{[order.shippingAddress.fullName, order.shippingAddress.phone, order.shippingAddress.line1, order.shippingAddress.line2, order.shippingAddress.city, order.shippingAddress.postalCode].filter(Boolean).join(" · ")}</p></details>}
           {["pending","processing"].includes(order.status) && order.shippingAddress && groups.length>0 && !legacy && (order.paymentProvider==="cod" || order.paymentStatus==="paid") &&
             <Dispatch id={order.id} groups={groups} currency={order.total.currency} cod={order.paymentProvider==="cod"} processing={order.status==="processing"} pending={Boolean(order.bookingPending)} online={process.env.FLASHIP_ENABLED==="true" && flashipConfig.safeParse(process.env).success}/>}
