@@ -58,3 +58,7 @@ After redeploy open Admin → Products → Import from HHC. Activate a new key o
 For HHC items only, checkout matches the city to a courier city, checks the supplier quote, then submits one COD order after inventory commit and cart consumption. Multiple HHC stores may split this into multiple shipments. The store's existing single delivery charge goes to the first parcel (local, manual, HHC, then seller), so include supplier costs in the markup. Orders that cannot cover HHC's quote are refused before supplier submission.
 
 Use Admin → Orders to inspect HHC references and refresh supplier status. Booking is not delivery. Verify courier tracking and enter it manually. Complete cancellations, returns and reattempts on HHC before any corresponding local adjustment. For rejected, check, or stuck preparing/sending states reconcile in HHC by reference before manual intervention. No blind repeat bookings. Keep normal local, manual and seller tracking and cash reconciliation. Unpublish HHC listings to pause new supplier orders.
+
+### Selecting HHC drafts
+
+Set margin, delivery and any bulky option before selecting. Tick one item to start immediately or use Select page for the remaining eligible listings on that page. Continue searching in the same tab as imports run. Each selection keeps its original settings. Untick queued work to remove it. Failed imports can be retried individually. Keep the tab open until pending reaches zero. Closing it stops waiting jobs. Search again to see existing imports. Imported listings are never automatically published or repriced.

@@ -1,5 +1,6 @@
 import {z} from "zod";
 import {requireAdmin} from "@/lib/auth/admin";
+import {createSupabaseAdminClient} from "@/lib/supabase/server-admin";
 import {draft} from "@/lib/hhc";
 import {isAppError,parseOrThrow,ValidationError} from "@/lib/errors";
 import {adminCreateProductSchema} from "@/validators/product";
@@ -17,6 +18,20 @@ const schema=z.discriminatedUnion("action",[
   z.object({action:z.literal("import"),...query,id:z.number().int().positive(),margin:price,delivery:price,bulky:z.boolean()})
 ]);
 
+async function imported(ids:number[]){
+  const found:Record<number,string>={};
+  if(!ids.length)return found;
+  const {data,error}=await createSupabaseAdminClient().from("products")
+    .select("id,slug,metadata").is("seller_id",null).in("slug",ids.map(id=>"hhc-"+id));
+  if(error)throw new ValidationError("Could not check existing imports. Retry.");
+  for(const item of data){
+    const id=item.metadata?.hhc?.id;
+    if(item.metadata?.fulfillment_mode==="hhc" && ids.includes(id) && item.slug==="hhc-"+id)
+      found[id]=item.id;
+  }
+  return found;
+}
+
 export async function POST(req:Request){
   try{
     const admin=await requireAdmin();
@@ -31,9 +46,13 @@ export async function POST(req:Request){
       case "refresh":
         await refreshHhc(input.id);
         return Response.json({ok:true});
-      case "search":
-        return Response.json(await catalog(input.search,input.page));
+      case "search":{
+        const page=await catalog(input.search,input.page);
+        return Response.json({...page,existing:await imported(page.products.map(p=>p.id))});
+      }
       case "import":{
+        const previous=(await imported([input.id]))[input.id];
+        if(previous)return Response.json({id:previous,existing:true});
         // Never trust submitted product metadata, images, costs or variation IDs.
         const page=await catalog(input.search,input.page);
         const product=page.products.find(p=>p.id===input.id);
