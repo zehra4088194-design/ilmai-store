@@ -17,6 +17,7 @@ export default async function AdminProductsPage() {
         </div>
         <div className="flex flex-wrap gap-3">
           <Link href="/admin/products/markaz" className="rounded-full bg-green-700 px-5 py-3 text-sm font-bold text-white">Import Markaz Excel</Link>
+          <Link href="/admin/products/cj" className="rounded-full bg-slate-900 px-5 py-3 text-sm font-bold text-white">Import from CJ</Link>
           <Link href="/admin/products/hhc" className="rounded-full bg-teal-700 px-5 py-3 text-sm font-bold text-white">Import from HHC</Link>
           <Link href="/admin/ilm-ai-notes" className="rounded-full border border-[#0F766E]/20 bg-[#ECFDF5] px-5 py-3 text-sm font-bold text-[#0F766E]">IlmAI Notes</Link>
           <Link href="/admin/products/import" className="rounded-full border px-5 py-3 text-sm font-bold text-[#0B1D3A]">Bulk import</Link>

@@ -11,3 +11,5 @@
 
 # Separate from bookings, payments and order tracking.
 */15 * * * * curl -fsS --max-time 125 -H "Authorization: Bearer $CRON_SECRET" "$APP_INTERNAL_URL/api/cron/supplier-stock"
+
+4,19,34,49 * * * * curl -fsS --max-time 125 -H "Authorization: Bearer $CRON_SECRET" "$APP_INTERNAL_URL/api/cron/cj-stock"

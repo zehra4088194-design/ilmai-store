@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { requireAdmin } from "@/lib/auth/admin";
 import { stockControls } from "@/services/SupplierStockService";
 import SupplierControls from "./SupplierControls";
@@ -18,6 +19,7 @@ export default async function Page() {
         sold-out listings. Restocks restore visibility without publishing a
         draft or changing your covers and prices.
       </p>
+      <Link href="/admin/products/cj#stock" className="mb-5 inline-flex rounded-full bg-teal-800 px-5 py-3 font-bold text-white">CJ Dropshipping · stock &amp; sync →</Link>
       {!settings ? (
         <p role="alert" className="rounded-xl bg-amber-50 p-5 text-amber-950">
           Stock settings unavailable. Check the supplier availability migration

@@ -32,6 +32,7 @@ services:
       - "traefik.http.services.ilmai-store-web.loadbalancer.server.port=3000"
     environment:
       COD_ENABLED: "${COD_ENABLED:-false}"
+      CJ_API_KEY: "${CJ_API_KEY:-}"
       GELATO_API_KEY: "${GELATO_API_KEY:-}"
       GELATO_PAYMENT_ENV: "${GELATO_PAYMENT_ENV:-sandbox}"
       SAFEPAY_API_KEY: "${SAFEPAY_API_KEY:-}"
