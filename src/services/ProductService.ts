@@ -21,7 +21,8 @@ const select = "*, product_variants(*, inventory_items(quantity_available, low_s
 // the joined category slug actually restricts which product rows come
 // back (and `count: "exact"` reflects the true in-category total) instead
 // of loading every product and filtering the join in JS afterward.
-const selectFilteredByCategory = "*, product_variants(*, inventory_items(quantity_available, low_stock_threshold)), product_media(*), product_categories!inner(category:categories!inner(*))";
+const publicSelect = "*, product_variants(*), product_media(*), product_categories(category:categories(*))";
+const selectFilteredByCategory = "*, product_variants(*), product_media(*), product_categories!inner(category:categories!inner(*))";
 
 // Exported so PromotionService.getFeaturedProducts can map raw product rows
 // the same way instead of skipping the media-URL step entirely.
@@ -180,6 +181,27 @@ async function syncVariants(db: ReturnType<typeof createSupabaseAdminClient>, pr
   }
 }
 
+// Preserve the caller's RLS product query. Only look up availability for
+// variants already returned, without loading counts or thresholds.
+export async function publicProducts(rows:Raw[]):Promise<Product[]>{
+  const products=await Promise.all(rows.map(mapProduct));
+  const variants=products.flatMap(p=>p.variants);
+  const ids=variants.filter(v=>v.requiresShipping).map(v=>v.id);
+  const available=new Set<string>();
+  for(let start=0;start<ids.length;start+=100){
+    const result=await createSupabaseAdminClient().from("inventory_items").select("variant_id")
+      .in("variant_id",ids.slice(start,start+100)).gt("quantity_available",0);
+    if(result.error)throw new Error("Unable to load availability.");
+    for(const row of result.data)available.add(row.variant_id);
+  }
+  for(const variant of variants){
+    delete variant.stockQuantity;
+    delete variant.lowStockThreshold;
+    if(variant.requiresShipping)variant.inStock=available.has(variant.id);
+  }
+  return products;
+}
+
 export const ProductService = {
   async adminList(): Promise<Product[]> {
     const { data, error } = await createSupabaseAdminClient().from("products").select(select).order("created_at", { ascending: false });
@@ -188,7 +210,7 @@ export const ProductService = {
   },
   async list(query: z.infer<typeof productListQuerySchema>): Promise<{ items: Product[]; total: number }> {
     const db = await createSupabaseServerClient();
-    let request = db.from("products").select(query.categorySlug ? selectFilteredByCategory : select, { count: "exact" }).eq("status", "published")
+    let request = db.from("products").select(query.categorySlug ? selectFilteredByCategory : publicSelect, { count: "exact" }).eq("status", "published")
       // syncNotesProduct's "notes-<resourceId>" products stay published (so the one student who
       // ordered it can still open its direct link, pick a theme, and check out normally) but are
       // never meant to be a browsable storefront listing — this is the one place that excludes
@@ -229,7 +251,7 @@ export const ProductService = {
       if (query.search || query.categorySlug) return { items: [], total: 0 };
       throw new Error(error.message);
     }
-    const items = await Promise.all((data ?? []).map(mapProduct));
+    const items = await publicProducts(data ?? []);
     return { items, total: count ?? items.length };
   },
 
@@ -248,11 +270,11 @@ export const ProductService = {
   },
 
   async getBySlug(slug: string): Promise<Product> {
-    const { data, error } = await (await createSupabaseServerClient()).from("products").select(select).eq("slug", slug).eq("status", "published").maybeSingle();
+    const { data, error } = await (await createSupabaseServerClient()).from("products").select(publicSelect).eq("slug", slug).eq("status", "published").maybeSingle();
     if (error) throw new Error(error.message);
     if (!data) throw new NotFoundError("Product not found.");
     if (!PHYSICAL_GOODS_ENABLED && PHYSICAL_PRODUCT_TYPES.includes(data.product_type)) throw new NotFoundError("Product not found.");
-    return mapProduct(data);
+    return (await publicProducts([data]))[0]!;
   },
 
   async adminGetById(id: string): Promise<Product> {

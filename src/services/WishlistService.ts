@@ -1,9 +1,9 @@
 import "server-only";
 import { createSupabaseAdminClient } from "@/lib/supabase/server-admin";
-import { mapProduct } from "./ProductService";
+import { publicProducts } from "./ProductService";
 import type { Product } from "@/types/domain";
 
-const select = "*, product_variants(*, inventory_items(quantity_available, low_stock_threshold)), product_media(*), product_categories(category:categories(*))";
+const select = "*, product_variants(*), product_media(*), product_categories(category:categories(*))";
 
 export const WishlistService = {
   /** The current user's saved product ids only — cheap, used to mark hearts filled across the storefront/product page without loading full product rows. */
@@ -23,7 +23,7 @@ export const WishlistService = {
     if (error) throw new Error(error.message);
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const products = (data ?? []).map((row: any) => row.product).filter(Boolean);
-    return Promise.all(products.map(mapProduct));
+    return publicProducts(products);
   },
 
   async add(userId: string, productId: string): Promise<void> {

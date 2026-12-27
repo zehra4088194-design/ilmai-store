@@ -2,11 +2,11 @@ import "server-only";
 
 import { createSupabaseAdminClient } from "@/lib/supabase/server-admin";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
-import { mapProduct } from "./ProductService";
+import { publicProducts, mapProduct } from "./ProductService";
 import type { Product } from "@/types/domain";
 
 const NOTES_PREFIX = "notes-";
-const select = "*, product_variants(*, inventory_items(quantity_available, low_stock_threshold)), product_media(*), product_categories(category:categories(*))";
+const select = "*, product_variants(*), product_media(*), product_categories(category:categories(*))";
 
 export const IlmaiNotesService = {
   async listPublic(search?: string): Promise<Product[]> {
@@ -28,14 +28,14 @@ export const IlmaiNotesService = {
 
     const { data, error } = await request;
     if (error) throw new Error(error.message);
-    return Promise.all((data ?? []).map(mapProduct));
+    return publicProducts(data ?? []);
   },
 
   async listAdmin(): Promise<Product[]> {
     const db = createSupabaseAdminClient();
     const { data, error } = await db
       .from("products")
-      .select(select)
+      .select("*, product_variants(*, inventory_items(quantity_available, low_stock_threshold)), product_media(*), product_categories(category:categories(*))")
       .like("slug", `${NOTES_PREFIX}%`)
       .order("created_at", { ascending: false });
     if (error) throw new Error(error.message);
