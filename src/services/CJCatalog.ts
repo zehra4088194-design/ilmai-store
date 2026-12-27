@@ -82,10 +82,18 @@ export async function importCJ(
   return data.id as string;
 }
 export async function listing(id: string, publicOnly = true): Promise<Listing> {
-  let q = db().from("cj_products").select("*").eq("id", id);
+  let q = db()
+    .from("cj_products")
+    .select("*,categories(is_active)")
+    .eq("id", id);
   if (publicOnly) q = q.eq("published", true).eq("stock_out", false);
   const { data, error } = await q.single();
-  if (error || !data) throw new CJError("CJ product unavailable.");
+  if (
+    error ||
+    !data ||
+    (publicOnly && data.categories && !data.categories.is_active)
+  )
+    throw new CJError("CJ product unavailable.");
   return data;
 }
 export async function editListing(

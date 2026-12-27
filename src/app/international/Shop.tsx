@@ -91,6 +91,7 @@ export default function Shop({
       <p className="text-sm font-bold uppercase tracking-widest text-teal-800">
         IlmAI · International
       </p>
+      <nav className="flex flex-wrap gap-2 text-sm font-semibold"><span className="rounded-full bg-slate-900 px-5 py-3 text-white">Custom prints</span><Link href="/international/cj" className="rounded-full border bg-white px-5 py-3 text-teal-800">Shop global products →</Link></nav>
       <h1 className="text-4xl font-bold">Prints made to order</h1>
       <p>
         One item per order. Enter your destination for a live price and shipping

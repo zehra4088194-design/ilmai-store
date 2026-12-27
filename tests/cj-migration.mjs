@@ -77,6 +77,7 @@ for (const role of ["anon", "authenticated"]) {
   for (const table of [
     "cj_products",
     "cj_settings",
+    "cj_import_jobs",
     "cj_orders",
     "admin_requests_with_cj",
   ])

@@ -8,6 +8,7 @@ type Endpoint =
   | "product/list"
   | "product/query"
   | "product/stock/getInventoryByPid"
+  | "logistic/getAvailableLogistics"
   | "logistic/freightCalculate"
   | "shopping/order/createOrderV3"
   | "shopping/order/getOrderDetail";

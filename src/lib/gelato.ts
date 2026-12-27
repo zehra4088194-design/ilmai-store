@@ -128,7 +128,7 @@ export function canSubmit(order: PrintOrder, live: boolean, fresh: Quote) {
     fresh.total <= order.quote.total
   );
 }
-export function confirmedPayment(data: unknown, order: PrintOrder) {
+export function confirmedPayment(data: unknown, order: {tracker:string|null;quote:{total:number}}) {
   const tracker = z
     .object({
       token: z.string().min(1),

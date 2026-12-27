@@ -138,4 +138,4 @@ create unique index cj_one_brand_import on public.cj_import_jobs(brand_id,catego
  where status in ('queued','paused');
 
 -- Admin-only endpoints require explicit deletion. Order FKs still restrict deletion.
-grant delete on public.cj_products,public.gelato_products to service_role;
+grant delete on public.cj_products to service_role;

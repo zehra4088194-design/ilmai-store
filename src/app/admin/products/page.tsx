@@ -1,7 +1,9 @@
+import { requireAdmin } from "@/lib/auth/admin";
 import Link from "next/link";
 import { bulkCatalog } from "@/services/BulkCatalog";
 import { BulkProducts } from "./BulkProducts";
 export default async function AdminProductsPage() {
+  await requireAdmin();
   const rows = await bulkCatalog();
   return (
     <main className="mx-auto max-w-6xl p-6 lg:p-10">

@@ -14,3 +14,4 @@
 
 4,19,34,49 * * * * curl -fsS --max-time 125 -H "Authorization: Bearer $CRON_SECRET" "$APP_INTERNAL_URL/api/cron/cj-stock"
 * * * * * curl -fsS --max-time 95 -H "Authorization: Bearer $CRON_SECRET" "$APP_INTERNAL_URL/api/cron/cj-import"
+7,17,27,37,47,57 * * * * curl -fsS --max-time 125 -H "Authorization: Bearer $CRON_SECRET" "$APP_INTERNAL_URL/api/cron/cj-orders"

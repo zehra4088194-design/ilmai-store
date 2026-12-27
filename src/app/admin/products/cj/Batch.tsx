@@ -85,7 +85,7 @@ export function GroupImport({
       if (!group) set(r);
       else {
         set(undefined);
-        tell("Queued. See Company imports for progress.");
+        tell("Queued. See Company & brand imports for progress.");
         router.refresh();
       }
     } catch (e) {
@@ -217,7 +217,7 @@ export function Jobs({ jobs }: { jobs: Job[] }) {
   return (
     <section className="space-y-3 rounded-2xl border bg-white p-5">
       <div className="flex justify-between gap-2">
-        <h2 className="text-lg font-bold">Company imports</h2>
+        <h2 className="text-lg font-bold">Company &amp; brand imports</h2>
         <button
           className="text-sm font-bold text-teal-800"
           onClick={() => router.refresh()}

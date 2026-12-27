@@ -1,11 +1,12 @@
 import "server-only";
+import {initializeCard,checkCard} from "./InternationalCards"
 import { z } from "zod";
 import { createSupabaseAdminClient as db } from "@/lib/supabase/server-admin";
 import { getPlatformSettings } from "@/lib/platform-settings/server";
 import {
   PrintError,
   calculate,
-  confirmedPayment,
+
   canSubmit,
   shipment,
   uid,
@@ -252,15 +253,6 @@ export async function estimate(
   if (error) throw error;
   return { id, costs };
 }
-// Safepay v3, Passport v2 and Reporter. Never accept payment state from a browser.
-function api() {
-  return environment() === "production"
-    ? "https://api.getsafepay.com"
-    : "https://sandbox.api.getsafepay.com";
-}
-function auth() {
-  return { "x-sfpy-merchant-secret": process.env.SAFEPAY_SECRET_KEY!.trim() };
-}
 export async function checkout(o: PrintOrder) {
   if (
     !ready() ||
@@ -273,55 +265,13 @@ export async function checkout(o: PrintOrder) {
     );
   await getProduct(o.product);
   await change(o, "initializing");
-  const init = await json(api() + "/order/payments/v3/", auth(), {
-    merchant_api_key: process.env.SAFEPAY_API_KEY!.trim(),
-    intent: "CYBERSOURCE",
-    mode: "payment",
-    currency: "PKR",
-    amount: o.quote.total,
-  });
-  const t = z
-    .object({
-      token: z.string().regex(/^track_[\w-]+$/),
-      checkout_secret: z.string().min(1),
-    })
-    .parse(init.data?.tracker);
-  const pass = await json(
-    api() + "/order/passport/v2/token",
-    { "x-sfpy-checkout-secret": t.checkout_secret },
-    { tracker: t.token, purpose: "checkout" },
-  );
-  if (pass.data?.tracker !== t.token || !pass.data?.token)
-    throw new PrintError("Checkout authorization failed.");
-  const back = new URL(
-    "/international",
-    process.env.NEXT_PUBLIC_STORE_URL || "https://ilmai.store",
-  ).href;
-  const params = new URLSearchParams({
-    environment: environment(),
-    tbt: pass.data.token,
-    tracker: t.token,
-    source: "hosted",
-    order_id: o.id,
-    cancel_url: back,
-    redirect_url: back + "?order=" + o.id,
-  });
-  await change({ ...o, state: "initializing" }, "payment_pending", {
-    tracker: t.token,
-  });
-  return (
-    (environment() === "production" ? "https://getsafepay.com" : api()) +
-    "/embedded/?" +
-    params
-  );
+  const {url,token}=await initializeCard(o,environment(),"/international")
+  await change({...o,state:"initializing"},"payment_pending",{tracker:token})
+  return url
 }
 async function paid(o: PrintOrder) {
   if (!ready() || environment() !== o.environment || !o.tracker) return false;
-  const result = await json(
-    api() + "/reporter/api/v1/payments/" + encodeURIComponent(o.tracker),
-    auth(),
-  );
-  return confirmedPayment(result.data?.tracker ?? result.data, o);
+ return checkCard(o,environment())
 }
 export async function refresh(o: PrintOrder) {
   if (o.state === "payment_pending") {
