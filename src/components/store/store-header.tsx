@@ -21,6 +21,7 @@ const NAV_LINKS: Array<[string, string]> = [
   ["Study on IlmAI", siteConfig.ilmaiStudyUrl],
   ["Home", "/"],
   ["Shop", "/store"],
+  ["International", "/international"],
   ["IlmAI Notes", "/store/ilm-ai-notes"],
   ["Request University Notes", "/store/university-note-request"],
   ...(PHYSICAL_GOODS_ENABLED ? [["Accessories", "/store?type=physical"] as [string,string]] : []),

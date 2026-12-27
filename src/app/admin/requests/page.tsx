@@ -21,6 +21,7 @@ export default async function Requests({searchParams}:{searchParams:Promise<{tab
   if(error)return <p className="p-8">Could not load requests. Check the admin_requests migration and reload.</p>;
   return <main className="mx-auto max-w-5xl p-5 lg:p-10">
     <h1 className="mb-6 text-4xl font-bold">Requests</h1>
+    <Link className="mb-4 block font-bold text-teal-800" href="/admin/gelato#orders">Gelato · Payment &amp; approval requests →</Link>
     <nav className="mb-6 flex flex-wrap gap-2">{tabs.map(t=><Link key={t} prefetch={false} href={"?tab="+t}
       aria-current={tab===t?"page":undefined} className={"rounded-full px-4 py-2 font-bold capitalize "+(tab===t?"bg-slate-900 text-white":"bg-white")}>
       {t}{tab===t?" · "+count:""}</Link>)}</nav>
