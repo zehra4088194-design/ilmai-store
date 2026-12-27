@@ -3,7 +3,7 @@ import type {Order} from "@/types/domain";
 
 const reference = z.string().trim().min(1).max(100);
 export const dispatchRequest = z.discriminatedUnion("action", [
-  z.object({action:z.literal("record"), mode:z.enum(["local","third_party","hhc"]), tracking:reference, carrier:reference}),
+  z.object({action:z.literal("record"), mode:z.enum(["local","third_party","hhc","markaz"]), tracking:reference, carrier:reference}),
   z.object({action:z.literal("book"), weightKg:z.number().positive().max(500)}),
   z.object({action:z.literal("collect"), receipt:reference}),
   z.object({action:z.literal("return"), reference})
@@ -15,21 +15,22 @@ export function collectionMinor(isCod:boolean,total:number){
   return isCod?total:0;
 }
 
-export type ParcelMode = "hhc" | "local" | "third_party" | `seller_${string}`;
-export function shipments(order:Pick<Order,"items"|"hhcVariants"|"localVariants"|"sellerLines"|"paymentProvider"|"total"|"shipping">) {
+export type ParcelMode = "hhc" | "markaz" | "local" | "third_party" | `seller_${string}`;
+export function shipments(order:Pick<Order,"items"|"markazSkus"|"hhcVariants"|"localVariants"|"sellerLines"|"paymentProvider"|"total"|"shipping">) {
   const grouped = new Map<ParcelMode,Order["items"]>();
   for (const item of order.items) {
     if (!["physical","book"].includes(item.productType)) continue;
     const seller=order.sellerLines?.[item.id];
     const mode:ParcelMode=seller ? `seller_${seller}` :
       item.variantId && order.localVariants?.includes(item.variantId) ? "local" :
-      item.variantId && order.hhcVariants?.includes(item.variantId) ? "hhc" : "third_party";
+      item.variantId && order.hhcVariants?.includes(item.variantId) ? "hhc" :
+      item.sku && order.markazSkus?.includes(item.sku) ? "markaz" : "third_party";
     const items=grouped.get(mode) ?? [];
     items.push(item);
     grouped.set(mode,items);
   }
   // Stable across database row ordering. Charge shipping only on the first parcel.
-  const rank=(mode:ParcelMode)=>mode==="local"?0:mode==="third_party"?1:mode==="hhc"?2:3;
+  const rank=(mode:ParcelMode)=>mode==="local"?0:mode==="third_party"?1:mode==="hhc"?2:mode==="markaz"?3:4;
   const modes=[...grouped.keys()].sort((a,b)=>rank(a)-rank(b)||a.localeCompare(b));
   const total=collectionMinor(order.paymentProvider==="cod",order.total.amountMinor);
   const fee=Math.min(total,order.shipping.amountMinor);
