@@ -85,10 +85,12 @@ checkout + webhook round-trip before sending live traffic.
 
 | Var | Exposure | Purpose |
 |---|---|---|
-| `NEXT_PUBLIC_RECAPTCHA_SITE_KEY` | public | reCAPTCHA v3 site key — get one at https://www.google.com/recaptcha/admin (register `ilmai.store`, type "reCAPTCHA v3"). Gates checkout (`/api/checkout`, `/api/checkout/jazzcash`) server-side. |
+| `NEXT_PUBLIC_RECAPTCHA_SITE_KEY` | public | reCAPTCHA v3 site key — get one at https://www.google.com/recaptcha/admin (register `ilmai.store`, type "reCAPTCHA v3"). Required at build time for COD checkout (`/api/checkout/cod`). |
 | `RECAPTCHA_SECRET_KEY` | server | The matching secret key from the same reCAPTCHA admin console entry. |
 
-Both are optional at runtime — if `RECAPTCHA_SECRET_KEY` isn't set, `verifyRecaptcha()` (`src/lib/recaptcha.ts`) passes every request through rather than locking out real customers before it's configured. Set both together, never just one.
+Production COD rejects missing tokens, failed Google verification, missing server secrets and mismatched actions. Set the public site key before building and the matching private key at runtime.
+
+Set `TRUSTED_PROXY_HOPS` only after checking the actual reverse proxy chain. The value counts trusted appended X-Forwarded-For entries from the right. For example, use 1 if the only reachable ingress is one proxy that sets or appends its verified peer address. Block direct connections to the application port and verify every route has the same trust boundary. A zero or unset value groups callers into a shared rate-limit bucket. This affects other IP-limited routes too.
 
 To also protect **signup** (`/signup`), separately enable it in the Supabase
 dashboard: **Authentication → Attack Protection → CAPTCHA protection**,
@@ -102,6 +104,14 @@ This step can't be done from this repo/CLI — it's a Supabase project setting.
 | Var | Exposure | Purpose |
 |---|---|---|
 | `STORE_HANDOFF_SECRET` | server | HMAC secret verifying the short-lived token `/auth/handoff` receives from ilmai.study's `/api/store-handoff` — must be the exact same value on both deployments. See `src/lib/auth/handoff.ts`. |
+
+Apply the new migrations before enabling the handoff. Both web containers need the same high-entropy secret. The Study issuer must obtain the current user from Supabase Auth, require a verified current email (check email_confirmed_at and the provider's verification policy), and sign only server-derived claims. Use the existing base64url body and HMAC-SHA256 hex signature. Include these fields.
+
+- `iss` = `https://ilmai.study`, `aud` = `https://ilmai.store`, `email_verified` = true
+- `sub` = Study user UUID, `email` = verified primary email, `jti` = fresh random UUID per handoff
+- `iat` and `exp` in Unix milliseconds with at most 120 seconds between them
+
+Suppress token query strings in proxy logs. Old tokens fail closed. Existing email matches, legacy profile links without a trusted server binding, and administrators must use Store login. Only accounts created by this flow with matching server-owned app metadata can use subsequent handoffs. The receipt table enforces unique redemption.
 
 ## Rules
 
