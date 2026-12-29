@@ -17,16 +17,12 @@ import { useEffect, useState } from "react";
 import { CartBadge } from "@/components/store/cart-badge";
 import { StudyBasketBar } from "@/components/store/study-basket-bar";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
-import { PHYSICAL_GOODS_ENABLED } from "@/constants/product";
 import { siteConfig } from "@/config/site";
+import { collectionUrl, lineage } from "@/lib/collections";
 import type { Category } from "@/types/domain";
 
 type Props = { initialSearch?: string; categories?: Category[] };
 
-// These link by the real category slug (see FilterSidebar/CategoryManager —
-// "digital"/"books"/"courses"/"bundles" are seeded category slugs), not a
-// `search=` text match — a `search=` link only ever matched product title/description,
-// never actual category membership.
 const NAV_LINKS: Array<[string, string]> = [
   ["Study on IlmAI", siteConfig.ilmaiStudyUrl],
   ["Home", "/"],
@@ -34,30 +30,28 @@ const NAV_LINKS: Array<[string, string]> = [
   ["International", "/international"],
   ["IlmAI Notes", "/store/ilm-ai-notes"],
   ["Request University Notes", "/store/university-note-request"],
-  ...(PHYSICAL_GOODS_ENABLED
-    ? [["Accessories", "/store?type=physical"] as [string, string]]
-    : []),
   ["Software", "/store?type=app"],
-  ["Digital Products", "/store?category=digital"],
-  ...(PHYSICAL_GOODS_ENABLED
-    ? [["Books", "/store?category=books"] as [string, string]]
-    : []),
-  ["Courses", "/store?category=courses"],
-  ["Bundles", "/store?category=bundles"],
-];
-
-const FALLBACK_CATEGORY_LINKS: Array<[string, string]> = [
-  ["Notes", "notes"],
-  ...(PHYSICAL_GOODS_ENABLED ? [["Books", "books"] as [string, string]] : []),
-  ["Courses", "courses"],
-  ["Test Series", "test-series"],
-  ["Bundles", "bundles"],
-  ["Digital Products", "digital"],
 ];
 
 export function StoreHeader({ initialSearch = "", categories = [] }: Props) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
+
+  const [menuCategories, setMenuCategories] = useState<Category[]>([]);
+  const links = categories.length ? categories : menuCategories;
+
+  // Product and account pages do not preload the catalogue. Fetch it only when the menu opens.
+  useEffect(() => {
+    if (!open || links.length) return;
+    const controller = new AbortController();
+    fetch("/api/categories", { signal: controller.signal })
+      .then(response => response.ok ? response.json() : [])
+      .then(rows => {
+        if (!controller.signal.aborted && Array.isArray(rows)) setMenuCategories(rows);
+      })
+      .catch(() => { /* The full catalogue link remains available. */ });
+    return () => controller.abort();
+  }, [open, links.length]);
 
   const [query, setQuery] = useState(initialSearch);
   const [email, setEmail] = useState<string | null | undefined>(undefined); // undefined = still checking
@@ -128,6 +122,7 @@ export function StoreHeader({ initialSearch = "", categories = [] }: Props) {
               name="search"
               type="search"
               aria-label="Search the store"
+              maxLength={200}
               placeholder="Search products and notes"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
@@ -182,16 +177,16 @@ export function StoreHeader({ initialSearch = "", categories = [] }: Props) {
               </div>
               <div>
                 <strong>Categories</strong>
-                {(categories.length
-                  ? categories.map((c) => [c.name, c.slug] as const)
-                  : FALLBACK_CATEGORY_LINKS
-                ).map(([name, slug]) => (
+                {!links.length && <Link href="/store" onClick={() => setOpen(false)}>All categories</Link>}
+                {links.map(c => (
                   <Link
-                    key={slug}
-                    href={"/store?category=" + encodeURIComponent(slug)}
+                    key={c.id}
+                    href={collectionUrl(c.slug)}
+                    style={{ paddingLeft: 14 * Math.min(4, lineage(links, c).length - 1) }}
+                    className="break-words"
                     onClick={() => setOpen(false)}
                   >
-                    {name}
+                    {c.name}
                   </Link>
                 ))}
               </div>

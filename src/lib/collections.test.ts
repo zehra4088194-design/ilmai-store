@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { family, lineage, orderedCategories, studyCollection, combineProducts, collectionUrl } from "./collections";
+import { catalogParams, family, lineage, orderedCategories, studyCollection, combineProducts, collectionUrl } from "./collections";
 import { categoryUpdateSchema } from "../validators/product";
 import type { Product } from "@/types/domain";
 
@@ -38,4 +38,11 @@ test("promoted products from later pages show only once",()=>{
   const merged = combineProducts(first,items.slice(24));
   assert.equal(merged[0]?.id,"45");
   assert.equal(merged.length,50);
+});
+
+test("repeated filters and invalid pages do not crash the catalogue", () => {
+  const result = catalogParams({ category: [" Watches ", "shoes"], page: "0", first: ["watch-1", "other"], type: ["physical", "app"], search: ["x".repeat(210)] });
+  assert.deepEqual(result, {category:"watches", page:1, first:"watch-1", type:"physical", search:"x".repeat(200)});
+  for (const page of ["NaN", "1.5", "-4", "1e99"]) assert.equal(catalogParams({page}).page, 1);
+  assert.equal(catalogParams({page:["2", "3"]}).page, 2);
 });
