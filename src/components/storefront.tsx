@@ -1,6 +1,7 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { collectionUrl, combineProducts, lineage } from "@/lib/collections";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import {
@@ -272,7 +273,7 @@ function ProductCard({
 function FilterSidebar({
   categories,
   activeCategory,
-  onSelect,
+  search,
   minPrice,
   maxPrice,
   price,
@@ -281,7 +282,7 @@ function FilterSidebar({
 }: {
   categories: Category[];
   activeCategory: string | null;
-  onSelect: (id: string | null) => void;
+  search?: string;
   minPrice: number;
   maxPrice: number;
   price: number;
@@ -292,12 +293,9 @@ function FilterSidebar({
     <aside className="hidden w-full shrink-0 lg:block lg:w-64">
       <div className="filter-card">
         <p className="filter-heading">Categories</p>
-        <div
-          className={`filter-check-row ${!activeCategory ? "active" : ""}`}
-          onClick={() => onSelect(null)}
-        >
+        <Link className={`filter-check-row ${!activeCategory && !appsMode ? "active" : ""}`} href={collectionUrl(undefined, search)}>
           All Products
-        </div>
+        </Link>
         <Link
           href="/store?type=app"
           className={`filter-check-row ${appsMode ? "active" : ""}`}
@@ -305,13 +303,15 @@ function FilterSidebar({
           Software
         </Link>
         {categories.map((c) => (
-          <div
+          <Link
             key={c.id}
+            href={collectionUrl(c.slug, search)}
+            aria-current={activeCategory === c.id ? "page" : undefined}
+            style={{paddingLeft: 14 + 14 * Math.min(4, lineage(categories,c).length-1)}}
             className={`filter-check-row ${activeCategory === c.id ? "active" : ""}`}
-            onClick={() => onSelect(c.id)}
           >
             {c.name}
-          </div>
+          </Link>
         ))}
       </div>
 
@@ -373,7 +373,44 @@ export function Storefront({
   isLoggedIn = false,
   pagination,
 }: Props) {
-  const [activeCategory, setActiveCategory] = useState<string | null>(null);
+  const selected = categories.find(c => c.slug === pagination?.categorySlug);
+  const activeCategory = selected?.id ?? null;
+  const children = selected ? categories.filter(c => c.parentId === selected.id) : [];
+  const siblings = selected?.parentId ? categories.filter(c => c.parentId === selected.parentId && c.id !== selected.id) : [];
+  const [extra, setExtra] = useState<Product[]>([]);
+  const [loaded, setLoaded] = useState(1);
+  const [failed, setFailed] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const sentinel = useRef<HTMLButtonElement>(null);
+  const continuous = Boolean(selected && pagination?.page === 1);
+  const hasMore = continuous && !!pagination && loaded * pagination.pageSize < pagination.total;
+  useEffect(() => {
+    if (!hasMore || !sentinel.current || failed || busy || typeof IntersectionObserver === "undefined") return;
+    const observer = new IntersectionObserver(entries => {
+      if (entries.some(e => e.isIntersecting)) sentinel.current?.click();
+    }, {rootMargin:"300px"});
+    observer.observe(sentinel.current);
+    return () => observer.disconnect();
+  }, [hasMore, loaded, failed, busy]);
+
+  async function loadMore() {
+    if (!pagination || !selected || busy) return;
+    setBusy(true);
+    setFailed(false);
+    try {
+      const params = new URLSearchParams({categorySlug:selected.slug, page:String(loaded+1),pageSize:String(pagination.pageSize)});
+      if (pagination.search) params.set("search", pagination.search);
+      if (pagination.productType) params.set("productType", pagination.productType);
+      const response = await fetch("/api/products?" + params);
+      if (!response.ok) throw new Error();
+      const data = await response.json();
+      if (!Array.isArray(data.items)) throw new Error();
+      setExtra(old => combineProducts(old, data.items));
+      setLoaded(loaded+1);
+    } catch { setFailed(true); }
+    finally { setBusy(false); }
+  }
+  const shown = useMemo(() => combineProducts(products, extra), [products, extra]);
   const appsMode = pagination?.productType === "app";
   const [slide, setSlide] = useState(0);
   const hero = banners?.[0];
@@ -401,23 +438,10 @@ export function Storefront({
     [usdToPkr],
   );
 
-  const maxPrice = useMemo(
-    () => Math.max(1000, ...products.map(pkrPrice)),
-    [products, pkrPrice],
-  );
-  const [price, setPrice] = useState(maxPrice);
-
-  const visibleProducts = useMemo(() => {
-    let list = products;
-    if (activeCategory) {
-      const category = categories.find((item) => item.id === activeCategory);
-      if (category)
-        list = list.filter((product) =>
-          product.categories.some((item) => item.id === category.id),
-        );
-    }
-    return list.filter((p) => pkrPrice(p) <= price);
-  }, [activeCategory, categories, products, price, pkrPrice]);
+  const maxPrice = useMemo(() => Math.max(1000, ...shown.map(pkrPrice)), [shown, pkrPrice]);
+  const [limit, setPrice] = useState<number | null>(null);
+  const price = limit ?? maxPrice;
+  const visibleProducts = shown.filter(p => pkrPrice(p) <= price);
 
   const current = slide > 0 ? picks[slide - 1] : undefined;
   const go = (direction: number) =>
@@ -428,7 +452,7 @@ export function Storefront({
       ? [
           {
             name: "Accessories",
-            href: "/store?type=physical",
+            href: categories.some(c => c.slug === "accessories") ? collectionUrl("accessories") : "/store?type=physical",
             Icon: Headphones,
           },
         ]
@@ -451,13 +475,19 @@ export function Storefront({
 
   const productGrid = (
     <section className={`store-container ${catalogMode ? "pt-10" : "mt-10"}`}>
+      {selected && (
+        <nav aria-label="Category path" className="mb-4 flex flex-wrap items-center gap-2 text-sm text-slate-600">
+          <Link href="/store">Shop all</Link>
+          {lineage(categories, selected).map(c => <Link key={c.id} href={collectionUrl(c.slug)} className="inline-flex items-center gap-2"><ChevronRight size={14}/>{c.name}</Link>)}
+        </nav>
+      )}
       <div className="shelf-title">
         <div>
           <h2 className="section-title mt-2 !text-2xl sm:!text-3xl">
             {appsMode
               ? "Apps & software"
               : catalogMode
-                ? "Shop all"
+                ? selected?.name ?? "Shop all"
                 : "New arrivals"}
           </h2>
         </div>
@@ -482,7 +512,7 @@ export function Storefront({
           <FilterSidebar
             categories={categories}
             activeCategory={activeCategory}
-            onSelect={setActiveCategory}
+            search={initialSearch}
             minPrice={0}
             maxPrice={maxPrice}
             price={price}
@@ -492,33 +522,22 @@ export function Storefront({
         )}
 
         <div className="min-w-0 flex-1">
-          {catalogMode && (categories.length > 0 || appsMode) && (
-            <div className="mb-5 flex gap-2 overflow-x-auto pb-1 lg:hidden">
-              <button
-                type="button"
-                onClick={() => setActiveCategory(null)}
-                className={`shrink-0 rounded-full border px-4 py-2 text-xs font-black ${!activeCategory ? "border-[var(--brand-primary)] bg-[var(--brand-primary)] text-white" : "border-[var(--border)] bg-[var(--surface-strong)] text-[var(--foreground)]"}`}
-              >
-                All
-              </button>
-              <Link
-                href="/store?type=app"
-                className={`shrink-0 rounded-full border px-4 py-2 text-xs font-black ${appsMode ? "border-[var(--brand-primary)] bg-[var(--brand-primary)] text-white" : "border-[var(--border)] bg-[var(--surface-strong)] text-[var(--foreground)]"}`}
-              >
-                Software
-              </Link>
-              {categories.slice(0, 10).map((category) => (
-                <button
-                  key={category.id}
-                  type="button"
-                  onClick={() => setActiveCategory(category.id)}
-                  className={`shrink-0 rounded-full border px-4 py-2 text-xs font-black ${activeCategory === category.id ? "border-[var(--brand-primary)] bg-[var(--brand-primary)] text-white" : "border-[var(--border)] bg-[var(--surface-strong)] text-[var(--foreground)]"}`}
-                >
-                  {category.name}
-                </button>
+          {catalogMode && (
+            <nav aria-label="Browse categories" className="mb-5 flex gap-2 overflow-x-auto pb-1 lg:hidden">
+              <Link className="secondary-cta shrink-0" href={collectionUrl(undefined,initialSearch)}>All</Link>
+              <Link className="secondary-cta shrink-0" href="/store?type=app">Software</Link>
+              {(selected ? [selected, ...categories.filter(c=>c.id!==selected.id)] : categories).map(c => (
+                <Link key={c.id} href={collectionUrl(c.slug, initialSearch)}
+                  aria-current={activeCategory === c.id ? "page" : undefined}
+                  className={`shrink-0 rounded-full border px-4 py-2 text-xs font-black ${activeCategory === c.id ? "border-[var(--brand-primary)] bg-[var(--brand-primary)] text-white" : "border-[var(--border)] bg-white text-slate-700"}`}>
+                  {c.name}
+                </Link>
               ))}
-            </div>
+            </nav>
           )}
+          {children.length > 0 && <nav className="mb-5 flex flex-wrap gap-2" aria-label="Subcategories">
+            {children.map(c => <Link key={c.id} href={collectionUrl(c.slug, initialSearch)} className="rounded-xl bg-indigo-50 px-4 py-3 text-sm font-bold text-indigo-900">{c.name} →</Link>)}
+          </nav>}
 
           {/* Mobile-first: always 2 columns on phones, growing on larger screens. Cards stay compact at every size (see .product-card-grid). */}
           <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3 xl:grid-cols-4">
@@ -547,11 +566,20 @@ export function Storefront({
             </div>
           )}
 
+          {hasMore && <div className="mt-8 text-center">
+            <button ref={sentinel} type="button" className="secondary-cta" disabled={busy} onClick={loadMore}>
+              {busy ? "Loading…" : failed ? "Try again" : "Show more"}
+            </button>
+          </div>}
+          {!hasMore && siblings.length > 0 && <nav aria-label="Related categories" className="mt-10 flex flex-wrap items-center gap-4">
+            <strong>Explore more</strong>
+            {siblings.map(c => <Link className="more-link" key={c.id} href={collectionUrl(c.slug)}>{c.name} →</Link>)}
+          </nav>}
           {/* Real pagination — the catalog used to always fetch just the
               first 24 products with no way to reach anything beyond that. */}
           {pagination &&
             pagination.total > pagination.pageSize &&
-            !activeCategory && (
+            !continuous && (
               <div className="mt-8 flex items-center justify-center gap-3">
                 {pagination.page > 1 ? (
                   <Link
