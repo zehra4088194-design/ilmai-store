@@ -1,5 +1,6 @@
 import "server-only";
 import { family } from "@/lib/collections";
+import { saveCategoryLinks } from "./product-category-links";
 import { CategoryService } from "./CategoryService";
 import { productGallery } from "@/lib/product-gallery";
 import {expired} from "@/lib/seller-plan";
@@ -20,10 +21,7 @@ import type { productListQuerySchema, adminCreateProductSchema, adminUpdateProdu
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Raw = Record<string, any>;
 const select = "*, product_variants(*, inventory_items(quantity_available, low_stock_threshold)), product_media(*), product_categories(category:categories(*))";
-// Same shape, but with the category join forced to INNER so a `.eq()` on
-// the joined category slug actually restricts which product rows come
-// back (and `count: "exact"` reflects the true in-category total) instead
-// of loading every product and filtering the join in JS afterward.
+// The INNER join limits both rows and exact counts to the selected category family.
 const publicSelect = "*, product_variants(*), product_media(*), product_categories(category:categories(*))";
 const selectFilteredByCategory = "*, product_variants(*), product_media(*), product_categories!inner(category:categories!inner(*))";
 
@@ -266,7 +264,7 @@ export const ProductService = {
       // A malformed filter (or any other query-shape error tied to
       // user-controlled input like search) should degrade to "no results"
       // rather than take down the whole /store page.
-      if (query.search || query.categorySlug) return { items: [], total: 0 };
+      if (query.search) return { items: [], total: 0 };
       throw new Error(error.message);
     }
     const items = await publicProducts(data ?? []);
@@ -318,7 +316,7 @@ export const ProductService = {
       if(hhc||markaz) await db.from("products").delete().eq("id",data.id).eq("status","draft");
       throw new ValidationError(stockError.message);
     } }
-    if (input.categoryIds.length) await db.from("product_categories").insert(input.categoryIds.map((categoryId) => ({ product_id: data.id, category_id: categoryId })));
+    await saveCategoryLinks(db, data.id, input.categoryIds);
     const { data: full, error: readError } = await db.from("products").select(select).eq("id", data.id).single();
     if (readError || !full) throw new AppError(readError?.message ?? "Product could not be loaded.", 500);
     return mapProduct(full);
@@ -327,10 +325,11 @@ export const ProductService = {
   async adminUpdate(input: z.infer<typeof adminUpdateProductSchema>): Promise<Product> {
     const db = createSupabaseAdminClient();
     const { id, variants, categoryIds, adCollectionId, adFilters, adAudience, adCategory, adGradeLevel, fulfillmentMode, ...fields } = input;
-    const previous = await db.from("products").select("metadata,updated_at,seller_id").eq("id",id).single();
+    const previous = await db.from("products").select("metadata,updated_at,seller_id,product_categories(category_id)").eq("id",id).single();
     if (previous.error || !previous.data) throw new NotFoundError("Product not found.");
 
-    if (adCollectionId && !categoryIds?.includes(adCollectionId)) throw new ValidationError("Select a product category for the ad.");
+    const assigned = categoryIds ?? previous.data.product_categories.map((link: { category_id: string }) => link.category_id);
+    if (adCollectionId && !assigned.includes(adCollectionId)) throw new ValidationError("Select a product category for the ad.");
     const selected = adCollectionId === undefined ? previous.data.metadata?.ad_collection_id : adCollectionId;
     if(previous.data.metadata?.fulfillment_mode==="markaz"){
       const source=previous.data.metadata.markaz;
@@ -356,7 +355,7 @@ export const ProductService = {
     if (!changed && !error) throw new ValidationError("Product changed. Reload and try again.");
     if (error) throw productWriteError(error);
     if (variants) await syncVariants(db, id, variants);
-    if (categoryIds) { await db.from("product_categories").delete().eq("product_id", id); if (categoryIds.length) await db.from("product_categories").insert(categoryIds.map((categoryId) => ({ product_id: id, category_id: categoryId }))); }
+    if (categoryIds) await saveCategoryLinks(db, id, categoryIds, previous.data.product_categories);
     const { data, error: readError } = await db.from("products").select(select).eq("id", id).single();
     if (readError || !data) throw new NotFoundError("Product not found.");
     return mapProduct(data);
@@ -515,7 +514,7 @@ export const ProductService = {
     if (variantsError) throw productWriteError(variantsError);
     const stockRows = stockRowsFor(variants, input.variants);
     if (stockRows.length) { const { error: stockError } = await db.from("inventory_items").insert(stockRows); if (stockError) throw new ValidationError(stockError.message); }
-    if (input.categoryIds.length) await db.from("product_categories").insert(input.categoryIds.map((categoryId) => ({ product_id: data.id, category_id: categoryId })));
+    await saveCategoryLinks(db, data.id, input.categoryIds);
     const { data: full, error: readError } = await db.from("products").select(select).eq("id", data.id).single();
     if (readError || !full) throw new AppError(readError?.message ?? "Product could not be loaded.", 500);
     return mapProduct(full);
@@ -525,7 +524,7 @@ export const ProductService = {
     const db = createSupabaseAdminClient();
     const { id, variants, categoryIds, adCollectionId: ignoredCollection, status: _status, isFeatured: _isFeatured, adFilters, adAudience, adCategory, adGradeLevel, fulfillmentMode, ...fields } = input;
     void ignoredCollection; void _status; void _isFeatured; // a seller edits their listing's content, not its publish/featured state — admin-only.
-    const previous = await db.from("products").select("metadata,updated_at").eq("id",id).eq("seller_id",sellerId).single();
+    const previous = await db.from("products").select("metadata,updated_at,product_categories(category_id)").eq("id",id).eq("seller_id",sellerId).single();
     if (previous.error || !previous.data) throw new NotFoundError("Product not found.");
     void fulfillmentMode; // Only administrators can opt a product into courier booking.
     const update: Raw = { status:"draft", metadata: { ...previous.data.metadata, ...adTargetingMetadata({ adFilters, adAudience, adCategory, adGradeLevel }), fulfillment_mode:"seller" } };
@@ -534,7 +533,7 @@ export const ProductService = {
     if (error) throw productWriteError(error);
     if (!updated?.length) throw new NotFoundError("Product not found.");
     if (variants) await syncVariants(db, id, variants);
-    if (categoryIds) { await db.from("product_categories").delete().eq("product_id", id); if (categoryIds.length) await db.from("product_categories").insert(categoryIds.map((categoryId) => ({ product_id: id, category_id: categoryId }))); }
+    if (categoryIds) await saveCategoryLinks(db, id, categoryIds, previous.data.product_categories);
     const { data, error: readError } = await db.from("products").select(select).eq("id", id).single();
     if (readError || !data) throw new NotFoundError("Product not found.");
     return mapProduct(data);

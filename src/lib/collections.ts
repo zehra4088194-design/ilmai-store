@@ -57,3 +57,20 @@ export function combineProducts(leading: Product[], rest: Product[]) {
   for (const p of [...leading,...rest]) if (!items.has(p.id)) items.set(p.id,p);
   return Array.from(items.values());
 }
+
+type CatalogParams = Partial<Record<"search" | "category" | "page" | "first" | "type", string | string[]>>;
+
+// Next gives us arrays for repeated query keys. Use the first occurrence like URLSearchParams.get.
+export function catalogParams(params: CatalogParams) {
+  function first(value?: string | string[]) {
+    return (Array.isArray(value) ? value[0] : value)?.trim() || undefined;
+  }
+  const page = Number(first(params.page));
+  return {
+    page: Number.isSafeInteger(page) && page > 0 && page <= Math.floor(Number.MAX_SAFE_INTEGER / 24) ? page : 1,
+    category: first(params.category)?.toLowerCase(),
+    search: first(params.search)?.slice(0, 200),
+    type: first(params.type),
+    first: first(params.first),
+  };
+}

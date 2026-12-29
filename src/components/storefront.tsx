@@ -378,12 +378,13 @@ export function Storefront({
   const children = selected ? categories.filter(c => c.parentId === selected.id) : [];
   const siblings = selected?.parentId ? categories.filter(c => c.parentId === selected.parentId && c.id !== selected.id) : [];
   const [extra, setExtra] = useState<Product[]>([]);
+  const [exhausted, setExhausted] = useState(false);
   const [loaded, setLoaded] = useState(1);
   const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState(false);
   const sentinel = useRef<HTMLButtonElement>(null);
   const continuous = Boolean(selected && pagination?.page === 1);
-  const hasMore = continuous && !!pagination && loaded * pagination.pageSize < pagination.total;
+  const hasMore = continuous && !exhausted && !!pagination && loaded * pagination.pageSize < pagination.total;
   useEffect(() => {
     if (!hasMore || !sentinel.current || failed || busy || typeof IntersectionObserver === "undefined") return;
     const observer = new IntersectionObserver(entries => {
@@ -405,6 +406,8 @@ export function Storefront({
       if (!response.ok) throw new Error();
       const data = await response.json();
       if (!Array.isArray(data.items)) throw new Error();
+      // Unpublished or removed products can shrink the collection while it is open.
+      if (data.items.length < pagination.pageSize) setExhausted(true);
       setExtra(old => combineProducts(old, data.items));
       setLoaded(loaded+1);
     } catch { setFailed(true); }
@@ -728,7 +731,7 @@ export function Storefront({
           </Link>
         </Reveal>
       )}
-      <StoreFooter />
+      <StoreFooter categories={categories} />
     </main>
   );
 }

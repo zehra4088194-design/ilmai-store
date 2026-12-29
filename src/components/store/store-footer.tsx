@@ -1,5 +1,7 @@
 "use client";
 
+import { collectionUrl } from "@/lib/collections";
+import type { Category } from "@/types/domain";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -75,7 +77,7 @@ function AccountLinks() {
   );
 }
 
-export function StoreFooter() {
+export function StoreFooter({ categories = [] }: { categories?: Category[] }) {
   return (
     <footer className="mt-20 bg-[var(--chrome)] text-white">
       <div className="store-container grid gap-12 py-16 sm:grid-cols-2 lg:grid-cols-4">
@@ -101,12 +103,11 @@ export function StoreFooter() {
           <h3 className="text-xs font-black uppercase tracking-[.2em] text-[var(--brand-primary)]">Shop</h3>
           <div className="mt-5 grid gap-3 text-sm text-[var(--chrome-muted)]">
             <Link href="/store">All Products</Link>
-            {PHYSICAL_GOODS_ENABLED && <Link href="/store?category=books">Books</Link>}
-            <Link href="/store?category=notes">Notes</Link>
-            <Link href="/store?category=courses">Courses</Link>
-            <Link href="/store?category=test-series">Test Series</Link>
-            <Link href="/store?category=bundles">Bundles</Link>
-            <Link href="/store?category=digital">Digital Products</Link>
+            <Link href="/store/ilm-ai-notes">Study notes</Link>
+            <Link href="/store?type=app">Software</Link>
+            {categories.filter(c => !c.parentId && c.slug !== "notes").slice(0, 6).map(c => (
+              <Link key={c.id} href={collectionUrl(c.slug)}>{c.name}</Link>
+            ))}
           </div>
         </div>
 
