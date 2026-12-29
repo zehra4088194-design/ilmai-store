@@ -1,4 +1,5 @@
 import "server-only";
+import { family, orderedCategories } from "@/lib/collections";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { createSupabaseAdminClient } from "@/lib/supabase/server-admin";
 import { ConflictError, NotFoundError, ValidationError } from "@/lib/errors";
@@ -36,9 +37,9 @@ export const CategoryService = {
       .from("categories")
       .select("*")
       .eq("is_active", true)
-      .order("sort_order", { ascending: true });
+      .order("sort_order", { ascending: true }).order("name");
     if (error) throw new Error(error.message);
-    return (data ?? []).map(mapCategory);
+    return orderedCategories((data ?? []).map(mapCategory));
   },
 
   /** Admin: every category, including inactive ones. */
@@ -46,9 +47,9 @@ export const CategoryService = {
     const { data, error } = await createSupabaseAdminClient()
       .from("categories")
       .select("*")
-      .order("sort_order", { ascending: true });
+      .order("sort_order", { ascending: true }).order("name");
     if (error) throw new Error(error.message);
-    return (data ?? []).map(mapCategory);
+    return orderedCategories((data ?? []).map(mapCategory));
   },
 
   async adminCreate(input: z.infer<typeof categorySchema>): Promise<Category> {
@@ -72,6 +73,11 @@ export const CategoryService = {
   async adminUpdate(input: { id: string } & z.infer<typeof categoryUpdateSchema>): Promise<Category> {
     const db = createSupabaseAdminClient();
     const { id, ...fields } = input;
+    if (fields.parentId) {
+      const all = await CategoryService.adminList();
+      if (!all.some(c => c.id === fields.parentId) || family(all, id).has(fields.parentId))
+        throw new ValidationError("Choose a parent outside this category and its subcategories.");
+    }
     const update: Raw = {};
     if (fields.slug !== undefined) update.slug = fields.slug;
     if (fields.name !== undefined) update.name = fields.name;

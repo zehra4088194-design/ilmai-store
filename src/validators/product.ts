@@ -46,6 +46,7 @@ export const adminCreateProductSchema = z.object({
   variants: z.array(createProductVariantSchema).min(1),
   // Direct download link for app-type products (Google Drive or other)
   downloadLink: z.string().url().optional(),
+  adCollectionId: z.string().uuid().nullable().optional(),
   adFilters: adFiltersSchema.optional(),
   // Legacy clients
   adAudience: z.enum(["student", "parent", "teacher", "principal"]).optional(),
@@ -82,7 +83,7 @@ export const categorySchema = z.object({
     .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/),
   name: z.string().min(1).max(120),
   description: z.string().max(2000).optional(),
-  parentId: z.string().uuid().optional(),
+  parentId: z.string().uuid().nullable().optional(),
   sortOrder: z.number().int().default(0),
 });
 

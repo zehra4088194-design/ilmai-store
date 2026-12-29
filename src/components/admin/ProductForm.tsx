@@ -70,7 +70,9 @@ export function ProductForm(props: Props) {
   const [selectedCategoryIds, setSelectedCategoryIds] = useState<string[]>(
     initial?.categories.map((c) => c.id) ?? [],
   );
+  const [adCollection, setAdCollection] = useState(initial?.adCollectionId ?? "");
   function toggleCategory(id: string) {
+    if (adCollection === id) setAdCollection("");
     setSelectedCategoryIds((current) => (current.includes(id) ? current.filter((c) => c !== id) : [...current, id]));
   }
   const [adFilters,setAdFilters]=useState<AdFilters>(() => {
@@ -135,6 +137,7 @@ export function ProductForm(props: Props) {
         downloadLink: isAppProduct && downloadLink ? downloadLink : undefined,
         adFilters,
         categoryIds: selectedCategoryIds,
+        ...(role === "admin" ? { adCollectionId: selectedCategoryIds.includes(adCollection) ? adCollection : null } : {}),
         variants: variants.map((v) => ({
           sku: v.sku,
           name: v.name,
@@ -249,6 +252,19 @@ export function ProductForm(props: Props) {
               </p>
             )}
           </div>
+          {role === "admin" && isPhysical && selectedCategoryIds.length > 0 && (
+            <label className="text-sm font-bold sm:col-span-2">
+              Collection for study ads
+              <select value={adCollection} onChange={e => setAdCollection(e.target.value)}
+                className="mt-2 w-full rounded-xl border px-4 py-3 font-normal">
+                <option value="">Automatic · most specific category</option>
+                {categories.filter(c => selectedCategoryIds.includes(c.id)).map(c => (
+                  <option key={c.id} value={c.id}>{c.name}</option>
+                ))}
+              </select>
+              <span className="mt-2 block font-normal text-slate-600">An ad opens this collection with the advertised item first. Direct links still open product details.</span>
+            </label>
+          )}
           {isPhysical && <StudyAdFilters value={adFilters} onChange={setAdFilters}/>}
           {role === "admin" && (
             <label className="text-sm font-bold">

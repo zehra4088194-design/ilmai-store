@@ -1,4 +1,6 @@
 import "server-only";
+import { family } from "@/lib/collections";
+import { CategoryService } from "./CategoryService";
 import { productGallery } from "@/lib/product-gallery";
 import {expired} from "@/lib/seller-plan";
 import { adTargetingMetadata } from "@/lib/ad-filters";
@@ -63,6 +65,7 @@ export async function mapProduct(row: Raw): Promise<Product> {
     // Digital files are private entitlements, never public product media.
     media,
     sellerId: row.seller_id ?? undefined,
+    adCollectionId: row.metadata?.ad_collection_id ?? undefined,
     adTargeting:
       row.metadata?.ad_filters || row.metadata?.ad_audience || row.metadata?.ad_category || row.metadata?.ad_grade_level
         ? {
@@ -247,13 +250,18 @@ export const ProductService = {
       if (!ids.length) return { items: [], total: 0 };
       request = request.in("id", ids);
     }
-    if (query.categorySlug) request = request.eq("product_categories.category.slug", query.categorySlug);
+    if (query.categorySlug) {
+      const categories = await CategoryService.list();
+      const selected = categories.find(c => c.slug === query.categorySlug);
+      if (!selected) return { items: [], total: 0 };
+      request = request.in("product_categories.category_id", [...family(categories, selected.id)]);
+    }
     if (query.productType) request = request.eq("product_type", query.productType);
     if (query.minPriceMinor !== undefined) request = request.gte("base_price_minor", query.minPriceMinor);
     if (query.maxPriceMinor !== undefined) request = request.lte("base_price_minor", query.maxPriceMinor);
     request = query.sort === "price_asc" ? request.order("base_price_minor") : query.sort === "price_desc" ? request.order("base_price_minor", { ascending: false }) : request.order("created_at", { ascending: false });
     const from = (query.page - 1) * query.pageSize;
-    const { data, error, count } = await request.range(from, from + query.pageSize - 1);
+    const { data, error, count } = await request.order("id").range(from, from + query.pageSize - 1);
     if (error) {
       // A malformed filter (or any other query-shape error tied to
       // user-controlled input like search) should degrade to "no results"
@@ -296,7 +304,8 @@ export const ProductService = {
 
   async adminCreate(input: z.infer<typeof adminCreateProductSchema>, hhc?:import("@/lib/hhc").ImportInfo, markaz?:import("@/lib/markaz").MarkazInfo): Promise<Product> {
     const db = createSupabaseAdminClient();
-    const { data, error } = await db.from("products").insert({ slug: input.slug, title: input.title, description: input.description, product_type: input.productType, status: input.status, base_price_minor: input.basePriceMinor, currency: input.currency, compare_at_price_minor: input.compareAtPriceMinor ?? null, delivery_fee_minor: input.deliveryFeeMinor ?? 0, is_featured: input.isFeatured, download_link: input.downloadLink, metadata: {...adTargetingMetadata(input), ...(markaz ? {fulfillment_mode:"markaz",markaz} : hhc ? {fulfillment_mode:"hhc",hhc} : {fulfillment_mode: input.fulfillmentMode ?? "third_party"})} }).select("id").single();
+    if (input.adCollectionId && !input.categoryIds.includes(input.adCollectionId)) throw new ValidationError("Select a product category for the ad.");
+    const { data, error } = await db.from("products").insert({ slug: input.slug, title: input.title, description: input.description, product_type: input.productType, status: input.status, base_price_minor: input.basePriceMinor, currency: input.currency, compare_at_price_minor: input.compareAtPriceMinor ?? null, delivery_fee_minor: input.deliveryFeeMinor ?? 0, is_featured: input.isFeatured, download_link: input.downloadLink, metadata: {...adTargetingMetadata(input), ad_collection_id: input.adCollectionId ?? null, ...(markaz ? {fulfillment_mode:"markaz",markaz} : hhc ? {fulfillment_mode:"hhc",hhc} : {fulfillment_mode: input.fulfillmentMode ?? "third_party"})} }).select("id").single();
     if (error) throw productWriteError(error);
     if (!data) throw new ValidationError("Product could not be created.");
     const { data: variants, error: variantsError } = await db.from("product_variants").insert(input.variants.map((v) => ({ product_id: data.id, sku: v.sku, name: v.name, price_minor: v.priceMinor, currency: v.currency, is_default: v.isDefault, requires_shipping: v.requiresShipping, weight_grams: v.weightGrams, metadata: v.providerPriceId ? { provider_price_id: v.providerPriceId } : {} }))).select("id,requires_shipping");
@@ -317,10 +326,12 @@ export const ProductService = {
 
   async adminUpdate(input: z.infer<typeof adminUpdateProductSchema>): Promise<Product> {
     const db = createSupabaseAdminClient();
-    const { id, variants, categoryIds, adFilters, adAudience, adCategory, adGradeLevel, fulfillmentMode, ...fields } = input;
+    const { id, variants, categoryIds, adCollectionId, adFilters, adAudience, adCategory, adGradeLevel, fulfillmentMode, ...fields } = input;
     const previous = await db.from("products").select("metadata,updated_at,seller_id").eq("id",id).single();
     if (previous.error || !previous.data) throw new NotFoundError("Product not found.");
 
+    if (adCollectionId && !categoryIds?.includes(adCollectionId)) throw new ValidationError("Select a product category for the ad.");
+    const selected = adCollectionId === undefined ? previous.data.metadata?.ad_collection_id : adCollectionId;
     if(previous.data.metadata?.fulfillment_mode==="markaz"){
       const source=previous.data.metadata.markaz;
       if(!source || previous.data.seller_id || (fields.productType && fields.productType!=="physical") ||
@@ -339,7 +350,7 @@ export const ProductService = {
       const owner = await db.from("sellers").select("id,seller_expires_at").eq("id",previous.data.seller_id).eq("status","active").maybeSingle();
       if (owner.error || !owner.data || expired(owner.data.seller_expires_at)) throw new ValidationError("Approve this seller before publishing.");
     }
-    const update: Raw = { metadata: { ...previous.data.metadata, ...adTargetingMetadata({ adFilters, adAudience, adCategory, adGradeLevel }), ...(previous.data.seller_id ? {fulfillment_mode:"seller"} : ["hhc","markaz"].includes(previous.data.metadata?.fulfillment_mode) ? {} : fulfillmentMode ? { fulfillment_mode: fulfillmentMode } : {}) } };
+    const update: Raw = { metadata: { ...previous.data.metadata, ad_collection_id: categoryIds && !categoryIds.includes(selected) ? null : selected, ...adTargetingMetadata({ adFilters, adAudience, adCategory, adGradeLevel }), ...(previous.data.seller_id ? {fulfillment_mode:"seller"} : ["hhc","markaz"].includes(previous.data.metadata?.fulfillment_mode) ? {} : fulfillmentMode ? { fulfillment_mode: fulfillmentMode } : {}) } };
     for (const [key, value] of Object.entries(fields)) if (value !== undefined) update[key.replace(/[A-Z]/g, (m) => `_${m.toLowerCase()}`)] = value;
     const { data: changed, error } = await db.from("products").update(update).eq("id", id).eq("updated_at",previous.data.updated_at).select("id").single();
     if (!changed && !error) throw new ValidationError("Product changed. Reload and try again.");
@@ -512,8 +523,8 @@ export const ProductService = {
 
   async sellerUpdate(sellerId: string, input: z.infer<typeof adminUpdateProductSchema>): Promise<Product> {
     const db = createSupabaseAdminClient();
-    const { id, variants, categoryIds, status: _status, isFeatured: _isFeatured, adFilters, adAudience, adCategory, adGradeLevel, fulfillmentMode, ...fields } = input;
-    void _status; void _isFeatured; // a seller edits their listing's content, not its publish/featured state — admin-only.
+    const { id, variants, categoryIds, adCollectionId: ignoredCollection, status: _status, isFeatured: _isFeatured, adFilters, adAudience, adCategory, adGradeLevel, fulfillmentMode, ...fields } = input;
+    void ignoredCollection; void _status; void _isFeatured; // a seller edits their listing's content, not its publish/featured state — admin-only.
     const previous = await db.from("products").select("metadata,updated_at").eq("id",id).eq("seller_id",sellerId).single();
     if (previous.error || !previous.data) throw new NotFoundError("Product not found.");
     void fulfillmentMode; // Only administrators can opt a product into courier booking.

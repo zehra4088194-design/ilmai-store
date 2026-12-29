@@ -1,5 +1,6 @@
 "use client";
 
+import { family, lineage, collectionUrl } from "@/lib/collections";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Trash2, Pencil, X, Check } from "lucide-react";
@@ -20,7 +21,7 @@ function toPayload(form: FormState) {
     slug: form.slug.trim(),
     name: form.name.trim(),
     description: form.description.trim() || undefined,
-    parentId: form.parentId || undefined,
+    parentId: form.parentId || null,
     sortOrder: form.sortOrder.trim() === "" ? 0 : Number(form.sortOrder),
   };
 }
@@ -110,7 +111,8 @@ export function CategoryManager({ categories }: { categories: Category[] }) {
     }
   }
 
-  const parentOptions = categories.filter((c) => c.id !== editingId);
+  const excluded = family(categories, editingId ?? "");
+  const parentOptions = categories.filter((c) => !excluded.has(c.id));
 
   return (
     <div className="mt-8 grid gap-8">
@@ -232,9 +234,9 @@ export function CategoryManager({ categories }: { categories: Category[] }) {
               ) : (
                 <>
                   <span className="font-bold">{c.name}</span>
-                  <span className="text-[#64748B]">{c.slug}</span>
+                  <a className="font-semibold text-teal-800 underline" href={collectionUrl(c.slug)} target="_blank" rel="noopener noreferrer">{c.slug} ↗</a>
                   <span className="truncate text-[#64748B]">{c.description ?? "—"}</span>
-                  <span className="text-[#64748B]">{parent?.name ?? "—"}</span>
+                  <span className="text-[#64748B]">{parent ? lineage(categories, parent).map(item => item.name).join(" / ") : "—"}</span>
                   {/* Bigger (~40px) tap targets, and a visible gap before the
                       destructive delete so it isn't a mis-tap away from Edit. */}
                   <div className="flex items-center gap-1">

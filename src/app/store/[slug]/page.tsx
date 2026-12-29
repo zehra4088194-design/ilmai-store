@@ -1,4 +1,6 @@
-import { notFound } from "next/navigation";
+import { CategoryService } from "@/services/CategoryService";
+import { studyCollection } from "@/lib/collections";
+import { notFound, redirect } from "next/navigation";
 import { after } from "next/server";
 import { ProductService } from "@/services/ProductService";
 import { ReviewService } from "@/services/ReviewService";
@@ -50,7 +52,7 @@ export async function generateMetadata({ params }: { params: Params }): Promise<
   };
 }
 
-export default async function ProductPage({ params }: { params: Params }) {
+export default async function ProductPage({ params, searchParams }: { params: Params; searchParams: Promise<{ from?: string; ref?: string }> }) {
   const { slug } = await params;
 
   const product = await ProductService.getBySlug(slug).catch((err) => {
@@ -58,6 +60,11 @@ export default async function ProductPage({ params }: { params: Params }) {
     throw err;
   });
 
+  const { from, ref } = await searchParams;
+  if (from === "study-ad" || (typeof ref === "string" && /^clk_[A-Za-z0-9_-]+$/.test(ref))) {
+    const destination = studyCollection(product, await CategoryService.list());
+    if (destination) redirect(destination);
+  }
   const { data: { user } } = await (await createSupabaseServerClient()).auth.getUser();
   const categorySlug = product.categories[0]?.slug;
   const [reviews, wishlistProductIds, related, hasPurchased] = await Promise.all([
