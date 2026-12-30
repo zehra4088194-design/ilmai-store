@@ -41,7 +41,7 @@ export async function mapProduct(row: Raw): Promise<Product> {
   const media = productGallery(uploads, supplier, row.metadata?.[supplier]?.images, row.metadata?.cover_media_id, row.title);
   return {
     id: row.id, slug: row.slug, title: row.title, description: row.description ?? undefined,
-    fulfillmentMode: supplier==="markaz" ? "markaz" : row.metadata?.fulfillment_mode==="hhc" ? "hhc" : row.metadata?.fulfillment_mode === "local" ? "local" : "third_party",
+    fulfillmentMode: supplier==="apna" ? "apna" : supplier==="markaz" ? "markaz" : row.metadata?.fulfillment_mode==="hhc" ? "hhc" : row.metadata?.fulfillment_mode === "local" ? "local" : "third_party",
     productType: row.product_type, status: row.status,
     basePrice: { amountMinor: row.base_price_minor, currency: row.currency },
     compareAtPrice: row.compare_at_price_minor != null ? { amountMinor: row.compare_at_price_minor, currency: row.currency } : undefined,
@@ -300,20 +300,20 @@ export const ProductService = {
     return mapProduct(data);
   },
 
-  async adminCreate(input: z.infer<typeof adminCreateProductSchema>, hhc?:import("@/lib/hhc").ImportInfo, markaz?:import("@/lib/markaz").MarkazInfo): Promise<Product> {
+  async adminCreate(input: z.infer<typeof adminCreateProductSchema>, hhc?:import("@/lib/hhc").ImportInfo, markaz?:import("@/lib/markaz").MarkazInfo, apna?:import("@/lib/apna").ApnaInfo): Promise<Product> {
     const db = createSupabaseAdminClient();
     if (input.adCollectionId && !input.categoryIds.includes(input.adCollectionId)) throw new ValidationError("Select a product category for the ad.");
-    const { data, error } = await db.from("products").insert({ slug: input.slug, title: input.title, description: input.description, product_type: input.productType, status: input.status, base_price_minor: input.basePriceMinor, currency: input.currency, compare_at_price_minor: input.compareAtPriceMinor ?? null, delivery_fee_minor: input.deliveryFeeMinor ?? 0, is_featured: input.isFeatured, download_link: input.downloadLink, metadata: {...adTargetingMetadata(input), ad_collection_id: input.adCollectionId ?? null, ...(markaz ? {fulfillment_mode:"markaz",markaz} : hhc ? {fulfillment_mode:"hhc",hhc} : {fulfillment_mode: input.fulfillmentMode ?? "third_party"})} }).select("id").single();
+    const { data, error } = await db.from("products").insert({ slug: input.slug, title: input.title, description: input.description, product_type: input.productType, status: input.status, base_price_minor: input.basePriceMinor, currency: input.currency, compare_at_price_minor: input.compareAtPriceMinor ?? null, delivery_fee_minor: input.deliveryFeeMinor ?? 0, is_featured: input.isFeatured, download_link: input.downloadLink, metadata: {...adTargetingMetadata(input), ad_collection_id: input.adCollectionId ?? null, ...(apna ? {fulfillment_mode:"apna",apna} : markaz ? {fulfillment_mode:"markaz",markaz} : hhc ? {fulfillment_mode:"hhc",hhc} : {fulfillment_mode: input.fulfillmentMode ?? "third_party"})} }).select("id").single();
     if (error) throw productWriteError(error);
     if (!data) throw new ValidationError("Product could not be created.");
     const { data: variants, error: variantsError } = await db.from("product_variants").insert(input.variants.map((v) => ({ product_id: data.id, sku: v.sku, name: v.name, price_minor: v.priceMinor, currency: v.currency, is_default: v.isDefault, requires_shipping: v.requiresShipping, weight_grams: v.weightGrams, metadata: v.providerPriceId ? { provider_price_id: v.providerPriceId } : {} }))).select("id,requires_shipping");
     if (variantsError) {
-      if(hhc||markaz) await db.from("products").delete().eq("id",data.id).eq("status","draft");
+      if(hhc||markaz||apna) await db.from("products").delete().eq("id",data.id).eq("status","draft");
       throw productWriteError(variantsError);
     }
     const stockRows = stockRowsFor(variants, input.variants);
     if (stockRows.length) { const { error: stockError } = await db.from("inventory_items").insert(stockRows); if (stockError) {
-      if(hhc||markaz) await db.from("products").delete().eq("id",data.id).eq("status","draft");
+      if(hhc||markaz||apna) await db.from("products").delete().eq("id",data.id).eq("status","draft");
       throw new ValidationError(stockError.message);
     } }
     await saveCategoryLinks(db, data.id, input.categoryIds);
@@ -338,6 +338,13 @@ export const ProductService = {
         variants?.some(v=>!source.skus.includes(v.sku)||!v.requiresShipping||v.currency!=="PKR"))
         throw new ValidationError("Keep the original Markaz slug and SKUs, physical shipping and PKR.");
     }
+    if(previous.data.metadata?.fulfillment_mode==="apna"){
+      const source=previous.data.metadata.apna;
+      if(!source?.skus || previous.data.seller_id || (fields.productType && fields.productType!=="physical") ||
+        (fields.currency && fields.currency!=="PKR") || (fields.slug && fields.slug!=="apna-"+source.id) ||
+        variants?.some(v=>!Object.hasOwn(source.skus,v.sku)||!v.requiresShipping||v.currency!=="PKR"))
+        throw new ValidationError("Keep the original ApnaDropship slug and SKUs, physical shipping and PKR.");
+    }
     if (previous.data.metadata?.fulfillment_mode==="hhc") {
       const source=previous.data.metadata.hhc;
       if (previous.data.seller_id || !source || (fields.productType && fields.productType!=="physical") ||
@@ -349,7 +356,7 @@ export const ProductService = {
       const owner = await db.from("sellers").select("id,seller_expires_at").eq("id",previous.data.seller_id).eq("status","active").maybeSingle();
       if (owner.error || !owner.data || expired(owner.data.seller_expires_at)) throw new ValidationError("Approve this seller before publishing.");
     }
-    const update: Raw = { metadata: { ...previous.data.metadata, ad_collection_id: categoryIds && !categoryIds.includes(selected) ? null : selected, ...adTargetingMetadata({ adFilters, adAudience, adCategory, adGradeLevel }), ...(previous.data.seller_id ? {fulfillment_mode:"seller"} : ["hhc","markaz"].includes(previous.data.metadata?.fulfillment_mode) ? {} : fulfillmentMode ? { fulfillment_mode: fulfillmentMode } : {}) } };
+    const update: Raw = { metadata: { ...previous.data.metadata, ad_collection_id: categoryIds && !categoryIds.includes(selected) ? null : selected, ...adTargetingMetadata({ adFilters, adAudience, adCategory, adGradeLevel }), ...(previous.data.seller_id ? {fulfillment_mode:"seller"} : ["hhc","markaz","apna"].includes(previous.data.metadata?.fulfillment_mode) ? {} : fulfillmentMode ? { fulfillment_mode: fulfillmentMode } : {}) } };
     for (const [key, value] of Object.entries(fields)) if (value !== undefined) update[key.replace(/[A-Z]/g, (m) => `_${m.toLowerCase()}`)] = value;
     const { data: changed, error } = await db.from("products").update(update).eq("id", id).eq("updated_at",previous.data.updated_at).select("id").single();
     if (!changed && !error) throw new ValidationError("Product changed. Reload and try again.");

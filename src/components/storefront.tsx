@@ -173,6 +173,7 @@ function ProductCard({
           <Image
             unoptimized={
               product.fulfillmentMode === "hhc" ||
+              product.fulfillmentMode === "apna" ||
               product.fulfillmentMode === "markaz"
             }
             src={image.url}

@@ -93,7 +93,7 @@ export function ProductDetail({ product, isWishlisted = false, isLoggedIn = fals
           onTouchEnd={onImageTouchEnd}
         >
           {images.length ? (
-            <Image unoptimized={product.fulfillmentMode==="hhc" || product.fulfillmentMode==="markaz"} src={images[activeImage]?.url ?? ""} alt={images[activeImage]?.altText ?? product.title} fill priority sizes="(min-width: 1024px) 45vw, 100vw" className="select-none object-cover" draggable={false} />
+            <Image unoptimized={product.fulfillmentMode==="hhc" || product.fulfillmentMode==="markaz" || product.fulfillmentMode==="apna"} src={images[activeImage]?.url ?? ""} alt={images[activeImage]?.altText ?? product.title} fill priority sizes="(min-width: 1024px) 45vw, 100vw" className="select-none object-cover" draggable={false} />
           ) : (
             <div className="grid h-full place-items-center">
               {isAppProduct ? <AppWindow size={110} strokeWidth={1} className="text-white/25" /> : <BookOpen size={110} strokeWidth={1} className="text-white/25" />}
@@ -123,7 +123,7 @@ export function ProductDetail({ product, isWishlisted = false, isLoggedIn = fals
               onClick={() => setActiveImage(index)}
               className={`relative grid h-16 w-16 shrink-0 place-items-center overflow-hidden rounded-xl border-2 bg-[var(--gray)] ${index === activeImage ? "border-[var(--brand-primary)]" : "border-[var(--border)]"}`}
             >
-              {media ? <Image unoptimized={product.fulfillmentMode==="hhc" || product.fulfillmentMode==="markaz"} src={media.url} alt={media.altText ?? product.title} fill sizes="64px" className="object-cover" /> : isAppProduct ? <AppWindow size={20} className="text-[var(--foreground)]/25" /> : <BookOpen size={20} className="text-[var(--foreground)]/25" />}
+              {media ? <Image unoptimized={product.fulfillmentMode==="hhc" || product.fulfillmentMode==="markaz" || product.fulfillmentMode==="apna"} src={media.url} alt={media.altText ?? product.title} fill sizes="64px" className="object-cover" /> : isAppProduct ? <AppWindow size={20} className="text-[var(--foreground)]/25" /> : <BookOpen size={20} className="text-[var(--foreground)]/25" />}
             </button>
           ))}
         </div>

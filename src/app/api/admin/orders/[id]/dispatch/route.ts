@@ -22,6 +22,7 @@ export async function POST(request:Request,{params}:{params:Promise<{id:string}>
       (cod && order.paymentStatus!=="pending") || !["pending","processing"].includes(order.status))
       throw new ValidationError("Order is not open for dispatch.");
     const metadata=row.metadata??{};
+    if (order.apna && order.apna.state!=="booked") throw new ValidationError("Verify the ApnaDropship booking first.");
     if (order.hhc?.state==="awaiting_admin") throw new ValidationError("Confirm the HHC request first.");
     if (!order.parcels?.hhc && ["sending","preparing"].includes(metadata.hhc?.state) && Date.now()-Date.parse(row.updated_at)<60000)
       throw new ValidationError("HHC booking in progress. Refresh shortly.");

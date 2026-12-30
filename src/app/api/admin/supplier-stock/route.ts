@@ -7,7 +7,7 @@ import { AuditLogService } from "@/services/AuditLogService";
 
 export const maxDuration = 120;
 const input = z.discriminatedUnion("action", [
-  z.object({ action: z.literal("sync"), provider: z.enum(["hhc", "gelato"]) }),
+  z.object({ action: z.literal("sync"), provider: z.enum(["hhc", "gelato", "apna"]) }),
   z.object({
     action: z.literal("settings"),
     provider: z.enum(providers),

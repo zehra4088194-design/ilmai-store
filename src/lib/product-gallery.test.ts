@@ -9,7 +9,7 @@ const upload = {
   sortOrder: 0,
 };
 const photos = ["https://supplier.test/one", "https://supplier.test/two"];
-for (const source of ["hhc", "markaz"]) {
+for (const source of ["hhc", "markaz", "apna"]) {
   test(
     source + " custom cover preserves gallery and permits switching back",
     () => {

@@ -70,6 +70,7 @@ export async function bulkCatalog() {
             }),
             group: p.seller_id
               ? "Seller"
+              : p.mode === "apna" ? "ApnaDropship"
               : p.mode === "hhc"
                 ? "HHC"
                 : p.mode === "markaz"

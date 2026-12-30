@@ -1,7 +1,7 @@
 import { z } from "zod";
 import type { ImportInfo } from "./hhc";
 
-export const providers = ["hhc", "gelato", "markaz"] as const;
+export const providers = ["hhc", "gelato", "markaz","apna"] as const;
 export type Supplier = (typeof providers)[number];
 export type Report = {
   checked: number;

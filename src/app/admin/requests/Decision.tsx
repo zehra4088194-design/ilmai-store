@@ -4,7 +4,7 @@ import {useState} from "react";
 
 export type Kind="seller"|"order"|"product"|"review"|"notes"|"return"|"payment";
 
-export function Decision({kind,id,hhc}:{kind:Kind;id:string;hhc:boolean}){
+export function Decision({kind,id,hhc,declineOnly}:{kind:Kind;id:string;hhc:boolean;declineOnly?:boolean}){
   const router=useRouter();
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState("");
@@ -27,8 +27,8 @@ export function Decision({kind,id,hhc}:{kind:Kind;id:string;hhc:boolean}){
     finally{router.refresh();setBusy(false);}
   }
   return <div className="flex flex-wrap items-center gap-2 text-sm font-bold">
-    <button className="rounded-full bg-teal-800 px-4 py-2 text-white" disabled={busy} onClick={()=>act(true)}>
-      {hhc?"Confirm & send to HHC":kind==="product"?"Accept & publish":"Accept"}</button>
+    {!declineOnly&&<button className="rounded-full bg-teal-800 px-4 py-2 text-white" disabled={busy} onClick={()=>act(true)}>
+      {hhc?"Confirm & send to HHC":kind==="product"?"Accept & publish":"Accept"}</button>}
     <button className="rounded-full border border-red-200 px-4 py-2 text-red-700" disabled={busy} onClick={()=>act(false)}>Decline</button>
     {error&&<p role="alert" className="text-red-700">{error}</p>}
   </div>;
