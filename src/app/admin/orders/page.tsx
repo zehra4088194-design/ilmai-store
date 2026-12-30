@@ -1,5 +1,6 @@
 import { shipments } from "@/lib/dispatch";
 import {flashipConfig} from "@/lib/flaship";
+import {ApnaBooking} from "@/components/admin/ApnaBooking";
 import {HhcBooking} from "@/components/admin/HhcBooking";
 import { Dispatch } from "@/components/admin/Dispatch";
 import { OrderService } from "@/services/OrderService";
@@ -37,9 +38,10 @@ export default async function AdminOrdersPage({searchParams}:{searchParams:Promi
               {order.paymentStatus === "pending" && (order.status === "pending" || (order.status === "processing" && order.paymentProvider !== "cod")) && <CancelOrderButton orderId={order.id} />}
             </div>
           </div>
+          {order.status!=="cancelled" && order.apna && <ApnaBooking id={order.id} booking={order.apna}/>}
           {order.status!=="cancelled" && order.hhc && <HhcBooking id={order.id} booking={order.hhc}/>}
           {order.shippingAddress && <details className="mt-4 text-sm"><summary className="cursor-pointer font-semibold">Delivery details</summary><p>{[order.shippingAddress.fullName, order.shippingAddress.phone, order.shippingAddress.line1, order.shippingAddress.line2, order.shippingAddress.city, order.shippingAddress.postalCode].filter(Boolean).join(" · ")}</p></details>}
-          {["pending","processing"].includes(order.status) && order.shippingAddress && order.hhc?.state!=="awaiting_admin" && groups.length>0 && !legacy && (order.paymentProvider==="cod" || order.paymentStatus==="paid") &&
+          {["pending","processing"].includes(order.status) && order.shippingAddress && (!order.apna||order.apna.state==="booked") && order.hhc?.state!=="awaiting_admin" && groups.length>0 && !legacy && (order.paymentProvider==="cod" || order.paymentStatus==="paid") &&
             <Dispatch id={order.id} groups={groups} currency={order.total.currency} cod={order.paymentProvider==="cod"} processing={order.status==="processing"} pending={Boolean(order.bookingPending)} online={process.env.FLASHIP_ENABLED==="true" && flashipConfig.safeParse(process.env).success}/>}
           {claim && <div className="mt-4 rounded-2xl bg-[#F1F5F9] px-4 py-3 text-sm"><span className="font-bold">JazzCash claim:</span> {claim.status}{claim.transactionReference ? ` · transaction ${claim.transactionReference}` : " · proof not submitted"}{claim.customerNote ? ` · ${claim.customerNote}` : ""}{claim.proofStorageKey && <a className="ml-3 font-bold text-[#0F766E]" href={`/api/admin/orders/${order.id}/manual-payment/proof`} target="_blank" rel="noreferrer">View proof</a>}</div>}
           <div className="mt-5 border-t pt-4 text-sm">{order.items.map((item) => <div className="flex justify-between py-1" key={item.id}><span>{item.sku && order.markazSkus?.includes(item.sku) && "Markaz · "+item.sku+" · "}{item.productName} × {item.quantity}</span><span>{formatMoney(item.lineTotal)}</span></div>)}{order.shipping.amountMinor > 0 && <div className="flex justify-between py-1 text-[#64748B]"><span>Delivery</span><span>{formatMoney(order.shipping)}</span></div>}<div className="mt-3 flex justify-between border-t pt-3 font-bold"><span>Total</span><span>{formatMoney(order.total)}</span></div></div>

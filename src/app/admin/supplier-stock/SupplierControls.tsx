@@ -5,6 +5,7 @@ import Link from "next/link";
 import { RefreshCw, ArrowUpRight } from "lucide-react";
 import type { Controls, Report } from "@/lib/supplier-stock";
 const notes = {
+  apna: ["ApnaDropship", "Matches supplier product and variant IDs. Unknown quantities keep current stock. Automatic sync rotates through published items every 15 minutes."],
   hhc: [
     "HHC",
     "Updates matching product and variant IDs. Missing or uncertain results keep the last known stock.",

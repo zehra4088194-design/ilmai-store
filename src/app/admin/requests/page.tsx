@@ -3,6 +3,7 @@ import {requireAdmin} from "@/lib/auth/admin";
 import {createSupabaseAdminClient} from "@/lib/supabase/server-admin";
 import {MarkPaidButton} from "@/components/admin/MarkPaidButton";
 import {RejectPaymentButton} from "@/components/admin/RejectPaymentButton";
+import {ApnaBooking} from "@/components/admin/ApnaBooking";
 import {Decision,type Kind} from "./Decision";
 
 const tabs=["pending","accepted","declined"];
@@ -37,10 +38,11 @@ export default async function Requests({searchParams}:{searchParams:Promise<{tab
         </div>
         <h2 className="break-words text-lg font-bold">{r.title}</h2>
         <p className="break-words text-sm text-slate-600">{r.detail}</p>
+        {tab==="pending"&&r.kind==="order"&&r.state==="apna_awaiting_admin"&&<ApnaBooking id={r.id}/>}
         <div className="flex flex-wrap items-center justify-between gap-3">
           <Link className="font-bold text-teal-800 underline" prefetch={false} href={url}>{r.kind==="cj"?"Review CJ order →":"View details"}</Link>
           {tab==="pending"&&r.kind!=="cj"&&(r.kind==="payment"?<div className="flex gap-2"><MarkPaidButton orderId={r.id}/><RejectPaymentButton orderId={r.id}/></div>:
-            <Decision id={r.id} kind={r.kind} hhc={r.kind==="order"&&r.state==="awaiting_admin"}/>)}
+            <Decision declineOnly={r.kind==="order"&&r.state==="apna_awaiting_admin"} id={r.id} kind={r.kind} hhc={r.kind==="order"&&r.state==="awaiting_admin"}/>)}
         </div>
       </article>;
     })}

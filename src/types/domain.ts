@@ -56,7 +56,7 @@ export interface Category {
 }
 
 export interface Product {
-  fulfillmentMode?: "hhc" | "markaz" | "local" | "third_party";
+  fulfillmentMode?: "apna" | "hhc" | "markaz" | "local" | "third_party";
   id: string;
   slug: string;
   title: string;
@@ -106,6 +106,7 @@ export interface Customer {
 }
 
 export interface CartItem {
+  apnaDispatch?: boolean;
   hhcDispatch?: boolean;
   localDispatch?: boolean;
   id: string;
@@ -178,11 +179,13 @@ export interface Order {
   paymentProvider?: "safepay" | "jazzcash" | "cod";
   sellerLines?: Record<string,string>;
   markazSkus?: string[];
+  apnaVariants?: string[];
+  apna?: import("@/lib/apna-orders").ApnaStatus;
   hhcVariants?: string[];
   hhc?: import("@/lib/hhc").HhcStatus;
   localVariants?: string[];
   bookingPending?: boolean;
-  parcels?: Partial<Record<"hhc" | "markaz" | "local" | "third_party" | `seller_${string}`, {carrier:string;tracking:string;deliveredAt?:string}>>;
+  parcels?: Partial<Record<"apna" | "hhc" | "markaz" | "local" | "third_party" | `seller_${string}`, {carrier:string;tracking:string;deliveredAt?:string}>>;
   // Fixed $0.50 card processing fee, stored in PKR minor units on card orders.
   cardProcessingFeeMinor?: number;
 }

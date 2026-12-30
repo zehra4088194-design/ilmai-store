@@ -111,3 +111,13 @@ Suppress token query strings in proxy logs. Old tokens fail closed. Existing ema
   or obvious placeholders like `sk_live_...`.
 - Any new env var must be added to `.env.example` **and** this file in the
   same change.
+
+## ApnaDropship for Pakistan COD
+
+Use Account → API Access at https://apnadropshipping.com/reseller/api. In the **Store** production app in Coolify, add the raw key as a runtime secret named `APNADROPSHIP_API_KEY` on the web service. Omit the Bearer prefix. Keep it out of builds, client variables, logs and the cron container. Rotate any exposed key.
+
+1. Apply the ApnaDropship migration before deploying the new Store image. The upgraded server registers stock settings on first access, preserving the old three-provider page until redeployment.
+2. Under Admin → ApnaDropship, test the connection, search by name, SKU, supplier ID or category, choose markup, delivery and a Store category. Import a selection, review each draft and publish from Products. Unknown quantities start at zero. Reimport links to the existing product. Edit covers in Products.
+3. Supplier stock controls auto sync and auto hide. Cron uses the existing 15-minute job, up to 35 published products per rotation. Manual sync includes drafts. Missing products, errors or uncertain quantities leave inventory unchanged. Only confirmed zero for all mapped variants hides the listing.
+4. Orders require Pakistani COD. HHC and ApnaDropship require separate checkouts. Other suppliers keep their own parcels and collection amounts. In Requests or Orders, inspect the quote, then explicitly confirm. Optional courier ID overrides the supplier default. Check costs before advertising prices. A missing break-even and profit, negative profit or changed quote blocks booking.
+5. The server claims once and uses a stable external order ID. After timeouts or lost responses, check the supplier portal by reference. Enter all existing parcel numbers in Orders to verify matching external IDs. Never manually resend an uncertain booking. If no result can be verified, escalate to the supplier before any manual correction. Refresh tracking in Orders and record tracking for the group after checking every parcel. Cash collection, returns and supplier-side cancellations are manual. No webhook is required.

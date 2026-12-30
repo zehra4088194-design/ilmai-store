@@ -7,6 +7,7 @@ export async function GET(request: Request) {
     return new Response(null, { status: 401 });
   const results = await Promise.allSettled([
     runStock("hhc"),
+    ...(process.env.APNADROPSHIP_API_KEY?.trim() ? [runStock("apna")] : []),
     runStock("gelato"),
   ]);
   const failed = results.filter(

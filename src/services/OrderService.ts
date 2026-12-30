@@ -1,6 +1,8 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import "server-only";
 
+import {apnaItems, type ApnaLinks} from "@/lib/apna-orders";
+import {apnaSku} from "@/lib/apna";
 import {parcel,reference,type Mapping} from "@/lib/hhc";
 import {expired} from "@/lib/seller-plan";
 import { sellerParcel, shipments, courierReply } from "@/lib/dispatch";
@@ -33,7 +35,7 @@ function mapOrder(row: Raw): Order {
   const latestPayment = (row.payments ?? []).slice().sort((a: Raw, b: Raw) => (a.created_at < b.created_at ? 1 : -1))[0];
   const metadata = (row.metadata ?? {}) as { card_processing_fee_minor?: unknown };
   const cardProcessingFeeMinorValue = typeof metadata.card_processing_fee_minor === "number" ? metadata.card_processing_fee_minor : 0;
-  return { id: row.id, orderNumber: row.order_number, userId: row.user_id ?? undefined, status: row.status, paymentStatus: row.payment_status, fulfillmentStatus: row.fulfillment_status, items: (row.order_items ?? []).map((i: Raw) => ({ id: i.id, productId: i.product_id ?? undefined, variantId: i.variant_id ?? undefined, productName: i.product_name_snapshot, variantName: i.variant_name_snapshot ?? undefined, productType: i.product_type_snapshot, sku: i.sku_snapshot ?? undefined, unitPrice: money(i.unit_price_snapshot_minor, currency), quantity: i.quantity, lineTotal: money(i.line_total_minor, currency), providerPriceId: i.provider_price_id ?? undefined })), subtotal: money(row.subtotal_minor, currency), discount: money(row.discount_minor, currency), shipping: money(row.shipping_minor, currency), tax: money(row.tax_minor, currency), total: money(row.total_minor, currency), couponCode: row.coupon_code ?? undefined, customerEmail: row.customer_email, customerPhone: row.customer_phone ?? undefined, shippingAddress: mapAddress(address("shipping")), billingAddress: mapAddress(address("billing")), createdAt: row.created_at, checkoutProviderId: row.checkout_provider_id ?? undefined, checkoutUrl: row.checkout_url ?? undefined, shippingCarrier: row.shipping_carrier ?? undefined, trackingNumber: row.tracking_number ?? undefined, shippedAt: row.shipped_at ?? undefined, deliveredAt: row.delivered_at ?? undefined, sellerLines: row.metadata?.seller_lines ?? {}, markazSkus: row.metadata?.markaz_skus, hhcVariants: row.metadata?.hhc_variants, hhc: row.metadata?.hhc, localVariants: row.metadata?.local_variants ?? [], parcels: row.metadata?.parcels ?? {}, bookingPending: Boolean(row.metadata?.booking), paymentProvider: row.metadata?.payment_method === "cod" ? "cod" : latestPayment?.provider, cardProcessingFeeMinor: cardProcessingFeeMinorValue };
+  return { id: row.id, orderNumber: row.order_number, userId: row.user_id ?? undefined, status: row.status, paymentStatus: row.payment_status, fulfillmentStatus: row.fulfillment_status, items: (row.order_items ?? []).map((i: Raw) => ({ id: i.id, productId: i.product_id ?? undefined, variantId: i.variant_id ?? undefined, productName: i.product_name_snapshot, variantName: i.variant_name_snapshot ?? undefined, productType: i.product_type_snapshot, sku: i.sku_snapshot ?? undefined, unitPrice: money(i.unit_price_snapshot_minor, currency), quantity: i.quantity, lineTotal: money(i.line_total_minor, currency), providerPriceId: i.provider_price_id ?? undefined })), subtotal: money(row.subtotal_minor, currency), discount: money(row.discount_minor, currency), shipping: money(row.shipping_minor, currency), tax: money(row.tax_minor, currency), total: money(row.total_minor, currency), couponCode: row.coupon_code ?? undefined, customerEmail: row.customer_email, customerPhone: row.customer_phone ?? undefined, shippingAddress: mapAddress(address("shipping")), billingAddress: mapAddress(address("billing")), createdAt: row.created_at, checkoutProviderId: row.checkout_provider_id ?? undefined, checkoutUrl: row.checkout_url ?? undefined, shippingCarrier: row.shipping_carrier ?? undefined, trackingNumber: row.tracking_number ?? undefined, shippedAt: row.shipped_at ?? undefined, deliveredAt: row.delivered_at ?? undefined, sellerLines: row.metadata?.seller_lines ?? {}, markazSkus: row.metadata?.markaz_skus, apnaVariants: row.metadata?.apna_variants, apna: row.metadata?.apna, hhcVariants: row.metadata?.hhc_variants, hhc: row.metadata?.hhc, localVariants: row.metadata?.local_variants ?? [], parcels: row.metadata?.parcels ?? {}, bookingPending: Boolean(row.metadata?.booking), paymentProvider: row.metadata?.payment_method === "cod" ? "cod" : latestPayment?.provider, cardProcessingFeeMinor: cardProcessingFeeMinorValue };
 }
 
 async function currentUserId() { const { data: { user } } = await (await createSupabaseServerClient()).auth.getUser(); return user?.id; }
@@ -135,7 +137,7 @@ export const OrderService = {
         if (cod) {
           if (existing.metadata?.cart_id !== input.cartId || existing.customer_email !== input.customerEmail || existing.status === "cancelled")
             throw new ValidationError("Reload your cart before trying again.");
-          if (order.hhc?.state==="preparing") throw new ValidationError("Checkout in progress. Check your orders before retrying.");
+          if (order.apna?.state==="preparing" || order.hhc?.state==="preparing") throw new ValidationError("Checkout in progress. Check your orders before retrying.");
           if (!order.userId && (await CartService.getCurrentCart())?.id === input.cartId) order.guestAccessToken = await OrderAccessService.issue(order.id);
           return order;
         }
@@ -154,6 +156,7 @@ export const OrderService = {
       throw new ValidationError("An item is no longer available. Refresh your cart.");
     const sellerProducts:Record<string,string> = {};
     const localVariants:string[] = [];
+    const apnaLinks:ApnaLinks={};
     const markaz=new Map<string,string>();
     const links:Record<string,Mapping>={};
     let bulky=false;
@@ -164,6 +167,14 @@ export const OrderService = {
       if (!["book","physical"].includes(item.productType)) continue;
       if (product.seller_id) sellerProducts[product.id]=product.seller_id;
       else if (product.metadata?.fulfillment_mode==="local") localVariants.push(item.variantId);
+      else if(product.metadata?.fulfillment_mode==="apna"){
+        const sku=product.product_variants.find((v:Raw)=>v.id===item.variantId)?.sku;
+        const source=product.metadata.apna;
+        const link=source?.skus?.[sku];
+        if(!link || link.product_id!==source.id || sku!==apnaSku(link))
+          throw new ValidationError("ApnaDropship product changed. Refresh the cart.");
+        apnaLinks[item.variantId]={product_id:link.product_id,variant_id:link.variant_id};
+      }
       else if(product.metadata?.fulfillment_mode==="markaz"){
         const sku=product.product_variants.find((v:Raw)=>v.id===item.variantId)?.sku;
         if(!sku||!product.metadata.markaz?.skus?.includes(sku))throw new ValidationError("Markaz option changed. Refresh the cart.");
@@ -211,13 +222,18 @@ export const OrderService = {
     const totalMinor = Math.max(0, cart.subtotal.amountMinor - discount + shipping + cardFeeMinor);
     if (cod && totalMinor <= 0) throw new ValidationError("COD requires a positive total.");
     const hhcVariants=Object.keys(links);
+    const apnaVariants=Object.keys(apnaLinks);
+    if(apnaVariants.length && hhcVariants.length)
+      throw new ValidationError("Please check out HHC and ApnaDropship items separately. Each requires separate approval.");
+    if(apnaVariants.length && !process.env.APNADROPSHIP_API_KEY?.trim())
+      throw new ValidationError("ApnaDropship delivery is temporarily unavailable.");
     const orderNumber = `IL-${new Date().getFullYear()}-${randomInt(100000, 999999)}`;
-    const { data: row, error } = await db.from("orders").insert({ order_number: orderNumber, user_id: userId ?? null, status: "pending", payment_status: "pending", fulfillment_status: "unfulfilled", subtotal_minor: cart.subtotal.amountMinor, discount_minor: discount, shipping_minor: shipping, tax_minor: 0, total_minor: totalMinor, currency: cart.subtotal.currency, coupon_code: input.couponCode?.toUpperCase() ?? null, customer_email: input.customerEmail, customer_phone: input.customerPhone ?? null, customer_note: input.customerNote, checkout_idempotency_key: options.idempotencyKey ?? null, metadata: { local_variants: localVariants, ...(markaz.size?{markaz_skus:[...markaz.values()]}:{}), ...(hhcVariants.length ? {hhc_variants:hhcVariants,hhc:{state:"preparing"}} : {}), ...(cod ? { payment_method: "cod", cart_id: cart.id } : {}), ...(options.adReferral ? { ad_referral: options.adReferral } : {}), ...(cardFeeMinor > 0 ? { card_processing_fee_minor: cardFeeMinor } : {}) } }).select("id").single();
+    const { data: row, error } = await db.from("orders").insert({ order_number: orderNumber, user_id: userId ?? null, status: "pending", payment_status: "pending", fulfillment_status: "unfulfilled", subtotal_minor: cart.subtotal.amountMinor, discount_minor: discount, shipping_minor: shipping, tax_minor: 0, total_minor: totalMinor, currency: cart.subtotal.currency, coupon_code: input.couponCode?.toUpperCase() ?? null, customer_email: input.customerEmail, customer_phone: input.customerPhone ?? null, customer_note: input.customerNote, checkout_idempotency_key: options.idempotencyKey ?? null, metadata: { local_variants: localVariants, ...(apnaVariants.length?{apna_variants:apnaVariants,apna:{state:"preparing",ref:orderNumber}}:{}), ...(markaz.size?{markaz_skus:[...markaz.values()]}:{}), ...(hhcVariants.length ? {hhc_variants:hhcVariants,hhc:{state:"preparing"}} : {}), ...(cod ? { payment_method: "cod", cart_id: cart.id } : {}), ...(options.adReferral ? { ad_referral: options.adReferral } : {}), ...(cardFeeMinor > 0 ? { card_processing_fee_minor: cardFeeMinor } : {}) } }).select("id").single();
     if (error || !row) throw new Error(error?.message ?? "Order could not be created.");
     let completed:Order;
 
     try {
-      const source = cart.items.map((item) => ({ order_id: row.id, product_id: item.productId, variant_id: item.variantId, product_name_snapshot: item.productTitle, variant_name_snapshot: item.variantName, product_type_snapshot: item.productType, sku_snapshot: markaz.get(item.variantId) ?? null, provider_price_id: item.providerPriceId ?? null, unit_price_snapshot_minor: item.unitPrice.amountMinor, quantity: item.quantity, line_total_minor: item.unitPrice.amountMinor * item.quantity }));
+      const source = cart.items.map((item) => ({ order_id: row.id, product_id: item.productId, variant_id: item.variantId, product_name_snapshot: item.productTitle, variant_name_snapshot: item.variantName, product_type_snapshot: item.productType, sku_snapshot: apnaLinks[item.variantId] ? apnaSku(apnaLinks[item.variantId]!) : markaz.get(item.variantId) ?? null, provider_price_id: item.providerPriceId ?? null, unit_price_snapshot_minor: item.unitPrice.amountMinor, quantity: item.quantity, line_total_minor: item.unitPrice.amountMinor * item.quantity }));
       const { error: itemError } = await db.from("order_items").insert(source);
       if (itemError) throw new Error(itemError.message);
       for (const [type, address] of [["shipping", input.shippingAddress], ["billing", input.billingAddress ?? input.shippingAddress]] as const) if (address) { const { error: addressError } = await db.from("order_addresses").insert({ order_id: row.id, address_type: type, full_name: address.fullName, phone: address.phone, line1: address.line1, line2: address.line2, city: address.city, state: address.state, postal_code: address.postalCode, country: address.country }); if (addressError) throw new Error(addressError.message); }
@@ -228,7 +244,7 @@ export const OrderService = {
       const order = mapOrder(full);
       if (!userId) order.guestAccessToken = await OrderAccessService.issue(row.id);
 
-      if (cod && !hhcVariants.length) await InventoryService.commitForOrder(row.id);
+      if (cod && !hhcVariants.length && !apnaVariants.length) await InventoryService.commitForOrder(row.id);
       const sellerIds=[...new Set(Object.values(sellerProducts))];
       if (sellerIds.length || hhcVariants.length) {
         const sellerLines=Object.fromEntries(order.items.flatMap(i=>
@@ -242,7 +258,8 @@ export const OrderService = {
           .eq("id",row.id).eq("updated_at",full.updated_at).select("id").single();
         if (ready.error) throw new ValidationError("Unable to assign deliveries.");
       }
-      if (hhcVariants.length) {
+      if (apnaVariants.length) apnaItems(order,apnaLinks);
+      if (hhcVariants.length || apnaVariants.length) {
         await InventoryService.commitForOrder(row.id);
         // Two tabs may submit the same cart with different checkout keys.
         // Only the request that consumed these exact cart rows can book it.
@@ -270,6 +287,16 @@ export const OrderService = {
         .eq("metadata->hhc->>state","preparing").select("id").single();
       if(saved.error)throw new ValidationError("Check your order before retrying.");
       completed.hhc=pending;
+    }
+    if(completed.apna){
+      const pending={state:"awaiting_admin" as const,ref:"ILM-"+row.id};
+      const current=await db.from("orders").select("metadata,updated_at").eq("id",row.id).single();
+      if(!current.data)throw new ValidationError("Check your order before retrying.");
+      const saved=await db.from("orders").update({metadata:{...current.data.metadata,apna:pending,apna_links:apnaLinks}})
+        .eq("id",row.id).eq("updated_at",current.data.updated_at).eq("status","pending")
+        .eq("metadata->apna->>state","preparing").select("id").single();
+      if(saved.error)throw new ValidationError("Check your order before retrying.");
+      completed.apna=pending;
     }
     return completed;
   },

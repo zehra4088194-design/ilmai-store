@@ -53,7 +53,7 @@ async function apply(
           return "Seller must be active.";
       }
       const mode = p.metadata?.fulfillment_mode;
-      if (mode === "hhc" || mode === "markaz") {
+      if (mode === "apna" || mode === "hhc" || mode === "markaz") {
         const ref = p.metadata[mode];
         if (
           p.seller_id ||

@@ -8,16 +8,23 @@ import {
   type Controls,
 } from "@/lib/supplier-stock";
 import { readGelatoStock } from "./GelatoService";
+import {apnaStock,type ApnaInfo} from "@/lib/apna";
+import {getApnaProduct} from "./ApnaApi";
 import { readHhcStock } from "./HhcService";
 import type { ImportInfo } from "@/lib/hhc";
 
 const table = "supplier_stock_settings";
+async function ensureApna(){
+  const {error}=await client().rpc("ensure_apna_stock");
+  if(error)throw new ValidationError("Apply the ApnaDropship stock migration first.");
+}
 export async function stockControls() {
+  await ensureApna();
   const { data, error } = await client()
     .from(table)
     .select("provider,auto_sync,auto_hide,last_run,report")
     .order("provider");
-  if (error || data.length !== 3)
+  if (error || data.length !== 4)
     throw new ValidationError(
       "Supplier stock settings unavailable. Check the Store migration.",
     );
@@ -69,12 +76,13 @@ type Item = {
   id: string;
   uid?: string;
   title: string;
-  metadata?: { hhc?: ImportInfo };
+  metadata?: { hhc?: ImportInfo; apna?: ApnaInfo };
   product_variants?: { sku: string }[];
 };
 // Bounded, rotating batches. Attempts that do not resolve positively never write
 // a quantity. The lease is re-checked by the RPC, even after a slow supplier reply.
 export async function runStock(provider: Online, manual = false) {
+  if(provider==="apna")await ensureApna();
   const db = client(),
     lease = crypto.randomUUID(),
     now = Date.now();
@@ -110,21 +118,21 @@ export async function runStock(provider: Online, manual = false) {
   try {
     if (
       !(
-        provider === "hhc"
+        provider === "apna" ? process.env.APNADROPSHIP_API_KEY : provider === "hhc"
           ? process.env.HHC_APP_KEY
           : process.env.GELATO_API_KEY
       )?.trim()
     )
       throw new ValidationError("Supplier key missing. Check server settings.");
-    const batch = provider === "hhc" ? 100 : 200;
+    const batch = provider === "apna" ? 35 : provider === "hhc" ? 100 : 200;
     const load = async (after: string | null) => {
       let query =
-        provider === "hhc"
+        provider !== "gelato"
           ? db
               .from("products")
               .select("id,title,metadata,product_variants(sku)")
               .is("seller_id", null)
-              .eq("metadata->>fulfillment_mode", "hhc")
+              .eq("metadata->>fulfillment_mode", provider)
               .eq("product_type", "physical")
               .in("status", manual ? ["draft", "published"] : ["published"])
           : db
@@ -148,7 +156,12 @@ export async function runStock(provider: Online, manual = false) {
       summary.checked++;
       try {
         let result;
-        if (provider === "hhc") {
+        if (provider === "apna") {
+          const source=item.metadata?.apna;
+          const quantities=source && apnaStock(source,(item.product_variants??[]).map(v=>v.sku),await getApnaProduct(source.id));
+          if (!source||!quantities){summary.skipped++;return;}
+          result=await applyStock(provider,item.id,String(source.id),quantities,null,lease);
+        } else if (provider === "hhc") {
           const source = item.metadata?.hhc;
           const quantities =
             source &&
@@ -190,18 +203,18 @@ export async function runStock(provider: Online, manual = false) {
         summary.failed++;
       }
     };
-    const size = provider === "hhc" ? 1 : 5;
+    const size = provider !== "gelato" ? 1 : 5;
     for (let i = 0; i < Math.min(batch, items.length); i += size) {
       if (
         Date.now() - now > 80000 ||
-        (provider === "hhc" && summary.failed >= 3)
+        (provider !== "gelato" && summary.failed >= 3)
       )
         break;
       const chunk = items.slice(i, Math.min(batch, i + size));
       await Promise.all(chunk.map(processItem));
       cursor = chunk.at(-1)!.id;
-      if (provider === "hhc" && i + 1 < items.length)
-        await new Promise((resolve) => setTimeout(resolve, 300));
+      if (provider !== "gelato" && i + 1 < items.length)
+        await new Promise((resolve) => setTimeout(resolve, provider==="apna"?1100:300));
     }
     summary.more = summary.checked < items.length;
     if (!summary.more) cursor = null;

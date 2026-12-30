@@ -17,7 +17,7 @@ export function productGallery(
         a.sortOrder - b.sortOrder ||
         a.id.localeCompare(b.id),
     );
-  if ((supplier === "hhc" || supplier === "markaz") && Array.isArray(images)) {
+  if ((supplier === "hhc" || supplier === "markaz" || supplier === "apna") && Array.isArray(images)) {
     images.forEach((url, i) => {
       if (
         typeof url === "string" &&
