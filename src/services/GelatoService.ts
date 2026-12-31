@@ -1,4 +1,7 @@
 import "server-only";
+import { normalizeArtwork } from "@/lib/gelato-image";
+import type { PrintSpec } from "@/lib/gelato-design";
+import { artworkKey, requirePrintSpec } from "./GelatoDesign";
 import {initializeCard,checkCard} from "./InternationalCards";
 import { createSupabaseAdminClient as db } from "@/lib/supabase/server-admin";
 import { getPlatformSettings } from "@/lib/platform-settings/server";
@@ -198,6 +201,7 @@ async function quote(
   p: Product,
   recipient: PrintOrder["recipient"],
   method?: string,
+  design?: PrintSpec,
 ) {
   const result = await gelato("orders:quote", {
     orderReferenceId: id,
@@ -205,6 +209,8 @@ async function quote(
     currency: "USD",
     allowMultipleQuotes: false,
     recipient,
+    // Quote with the listing's original print file. The customer's design is
+    // private until explicit approval, even during the final price recheck.
     products: [await item(id, p)],
   });
   const { exchangeRate } = await getPlatformSettings();
@@ -216,16 +222,18 @@ async function quote(
     throw new PrintError(
       "Store exchange rate is out of date. Contact support.",
     );
-  return calculate(result, p, exchangeRate.usdToPkr, method);
+  return calculate(result, p, exchangeRate.usdToPkr, method, design);
 }
 export async function estimate(
   buyer: string,
   product: string,
   recipient: PrintOrder["recipient"],
+  version?: unknown,
 ) {
   const id = crypto.randomUUID(),
     p = await getProduct(product);
-  const costs = await quote(id, buyer, p, recipient);
+  const design = version === undefined ? undefined : await requirePrintSpec(product, version);
+  const costs = await quote(id, buyer, p, recipient, undefined, design);
   const { error } = await db().from("gelato_orders").insert({
     id,
     buyer,
@@ -237,7 +245,7 @@ export async function estimate(
   if (error) throw error;
   return { id, costs };
 }
-export async function checkout(o: PrintOrder) {
+export async function checkout(o: PrintOrder, artwork?: File) {
   if (
     !ready() ||
     o.state !== "quoted" ||
@@ -248,7 +256,18 @@ export async function checkout(o: PrintOrder) {
       "Checkout unavailable or quote expired. Request a new quote.",
     );
   await getProduct(o.product);
+  if (o.quote.design) await requirePrintSpec(o.product, o.quote.design.version);
+  const print = await normalizeArtwork(artwork, o.quote.design);
+  // The conditional update protects both the payment and the private file
+  // against double clicks. A second request cannot overwrite the design.
   await change(o, "initializing");
+  if (print) {
+    try {
+      await StorageService.uploadDigitalFile(artworkKey(o.id), print, "image/png");
+    } catch {
+      throw new PrintError("Your design could not be saved. No payment started. Get a new quote.");
+    }
+  }
   const {url,token}=await initializeCard(o,environment(),"/international")
   await change({...o,state:"initializing"},"payment_pending",{tracker:token})
   return url
@@ -287,17 +306,25 @@ export async function decide(o: PrintOrder, admin: string, approve: boolean) {
   )
     throw new PrintError("Live payment could not be verified.");
   const p = await getProduct(o.product, false);
-  const fresh = await quote(o.id, o.buyer, p, o.recipient, o.quote.method);
+  const fresh = await quote(o.id, o.buyer, p, o.recipient, o.quote.method, o.quote.design);
   if (!canSubmit(o, true, fresh))
     throw new PrintError(
       "Supplier cost increased. Review this order manually.",
     );
+  const artwork = o.quote.design ? artworkKey(o.id) : p.artwork;
+  if (o.quote.design) {
+    try {
+      await StorageService.requireStoredPrint(artwork);
+    } catch {
+      throw new PrintError("Custom artwork unavailable. Nothing was sent to Gelato.");
+    }
+  }
   const payload = {
     orderType: "order",
     orderReferenceId: o.id,
     customerReferenceId: o.buyer,
     currency: "USD",
-    items: [await item(o.id, p)],
+    items: [await item(o.id, { ...p, artwork })],
     shippingAddress: o.recipient,
     shipmentMethodUid: fresh.method,
   };

@@ -1,6 +1,7 @@
 import { requireAdmin } from "@/lib/auth/admin";
 import { createSupabaseAdminClient as db } from "@/lib/supabase/server-admin";
 import { environment, ready } from "@/services/GelatoService";
+import { getPrintSettings } from "@/services/GelatoDesign";
 import { StorageService } from "@/services/StorageService";
 import Panel from "./Panel";
 export const dynamic = "force-dynamic";
@@ -37,9 +38,12 @@ export default async function Page({
       .order("created_at", { ascending: false })
       .range(page * 25, page * 25 + 25),
   ]);
+  const settings = await getPrintSettings((products.data ?? []).map(p => p.id), true)
+    .catch(() => null);
   const items = await Promise.all(
     (products.data ?? []).map(async (p) => ({
       ...p,
+      design: settings?.get(p.id),
       preview: await StorageService.getProductMediaUrl(p.preview),
     })),
   );
@@ -50,6 +54,7 @@ export default async function Page({
       tab={tab}
       page={page}
       env={environment()}
+      settingsFailed={!settings}
       catalogKey={Boolean(process.env.GELATO_API_KEY?.trim())}
       configured={ready()}
       missing={!!products.error || !!orders.error}

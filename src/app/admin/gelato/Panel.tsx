@@ -1,6 +1,8 @@
 "use client";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import DesignSettings from "./DesignSettings";
+import type { PrintSetting } from "@/lib/gelato-design";
 import CatalogPicker from "./CatalogPicker";
 import Link from "next/link";
 import type { Product, PrintOrder } from "@/lib/gelato";
@@ -12,15 +14,17 @@ export default function Panel({
   products,
   orders,
   env,
+  settingsFailed,
   catalogKey,
   configured,
   missing,
   tab,
   page,
 }: {
-  products: Omit<Product, "artwork">[];
+  products: (Omit<Product, "artwork"> & { design?: PrintSetting })[];
   orders: (PrintOrder & { gelato_products: { title: string; uid: string } })[];
   env: string;
+  settingsFailed: boolean;
   catalogKey: boolean;
   configured: boolean;
   missing: boolean;
@@ -28,6 +32,7 @@ export default function Panel({
   page: number;
 }) {
   const router = useRouter();
+  const [loaded, setLoaded] = useState<Record<string,boolean>>({});
   const [busy, setBusy] = useState(false),
     [notice, setNotice] = useState(""),
     [title, setTitle] = useState(""),
@@ -179,6 +184,7 @@ export default function Panel({
       </section>
       <section className={box}>
         <h2 className="text-xl font-bold">Products</h2>
+        {settingsFailed && <p role="alert">Could not read print settings. Refresh before editing.</p>}
         {products.map((p) => (
           <div
             key={p.id}
@@ -225,6 +231,8 @@ export default function Panel({
             >
               {p.published ? "Unpublish" : "Publish"}
             </button>
+            {!settingsFailed && <DesignSettings key={p.design?.spec.version ?? "off"}
+              current={p.design} busy={busy} save={form => void run("customize",p.id,form)} />}
           </div>
         ))}
       </section>
@@ -260,11 +268,27 @@ export default function Panel({
               {o.tracker} {o.supplier_id} {o.tracking?.status}{" "}
               {o.tracking?.codes.join(", ")}
             </p>
+            {o.quote.design && o.state !== "payment_pending" && (
+              <div className="space-y-2 rounded-xl bg-slate-50 p-3">
+                <strong>Customer design · +PKR {((o.quote.customization ?? 0) / 100).toFixed(2)}</strong>
+                <p>Review the final file before sending it to Gelato.</p>
+                <a className="inline-block text-sm font-semibold text-teal-800"
+                  href={"/api/admin/gelato/artwork?id=" + o.id} target="_blank" rel="noreferrer">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={"/api/admin/gelato/artwork?id=" + o.id} alt="Customer print file"
+                    loading="lazy" className="mb-1 max-h-64 w-full max-w-72 rounded-lg bg-slate-300 object-contain"
+                    onLoad={() => setLoaded(v => ({...v,[o.id]:true}))}
+                    onError={() => setLoaded(v => ({...v,[o.id]:false}))} />
+                  Open full size ↗
+                </a>
+                {loaded[o.id] === false && <p role="alert">Print file unavailable. Refresh before approval.</p>}
+              </div>
+            )}
             {o.state === "paid" && (
               <div className="flex gap-3">
                 <button
                   disabled={
-                    busy || env !== "production" || o.environment !== env
+                    busy || (!!o.quote.design && !loaded[o.id]) || env !== "production" || o.environment !== env
                   }
                   className={btn}
                   onClick={() => run("approve", o.id)}

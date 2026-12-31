@@ -1,3 +1,4 @@
+import type { PrintSpec } from "./gelato-design";
 import { z } from "zod";
 export class PrintError extends Error {}
 export const uid = z.string().regex(/^[a-zA-Z0-9_-][a-zA-Z0-9_.+-]{0,499}$/);
@@ -63,6 +64,7 @@ export function calculate(
   product: Product,
   rate: number,
   method?: string,
+  design?: PrintSpec,
 ) {
   const parsed = quoteSchema.safeParse(raw);
   if (!parsed.success || !Number.isFinite(rate) || rate <= 0)
@@ -85,10 +87,12 @@ export function calculate(
     delivery = Math.ceil(shipping.price * 100 - 1e-8);
   const goods = Math.ceil((print + product.markup_cents) * rate),
     freight = Math.ceil(delivery * rate);
-  const total = goods + freight;
+  const customization = design ? Math.ceil(design.feeCents * rate) : 0;
+  const total = goods + freight + customization;
   if (!Number.isSafeInteger(total) || total < 100 || total > 200000000)
     throw new PrintError("Price outside checkout limits.");
   return {
+    ...(design ? { design, customization } : {}),
     goods,
     freight,
     total,
@@ -114,7 +118,10 @@ export type PrintOrder = {
   created_at: string;
 };
 export function breakdown(q: Quote) {
-  return { goods: q.goods, freight: q.freight, total: q.total, name: q.name };
+  return {
+    goods: q.goods, freight: q.freight, total: q.total, name: q.name,
+    ...(q.design ? { customization: q.customization } : {}),
+  };
 }
 export function canSubmit(order: PrintOrder, live: boolean, fresh: Quote) {
   return (
@@ -123,6 +130,7 @@ export function canSubmit(order: PrintOrder, live: boolean, fresh: Quote) {
     order.state === "paid" &&
     !!order.tracker &&
     !order.supplier_id &&
+    fresh.design?.version === order.quote.design?.version &&
     fresh.method === order.quote.method &&
     fresh.print + fresh.delivery <= order.quote.print + order.quote.delivery &&
     fresh.total <= order.quote.total

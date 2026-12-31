@@ -27,6 +27,11 @@ export const StorageService = {
     return provider.delete(key);
   },
 
+  async requireStoredPrint(key: string) {
+    const file = await provider.getMetadata(key);
+    if (!file.sizeBytes || file.contentType !== "image/png") throw new NotFoundError("Print file unavailable.");
+  },
+
   async getPrivateFileUrl(storageKey: string) {
     return provider.getSignedUrl(storageKey, 10 * 60);
   },
