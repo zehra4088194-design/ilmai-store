@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import manifest from "../app/manifest";
@@ -19,7 +20,14 @@ test("Store manifest and Next metadata icons are packaged at their advertised si
   }
   assert.equal(dimensions("src/app/icon.png"), "512x512");
   assert.equal(dimensions("src/app/apple-icon.png"), "180x180");
-  assert.match(readFileSync("public/ilmai-mark.svg", "utf8"), /viewBox="0 0 436 290"/);
+});
+
+test("Store logo and browser icon use the approved Google Play PNG", () => {
+  const playIcon = readFileSync("public/app-512.png");
+  const hash = createHash("sha256").update(playIcon).digest("hex");
+  assert.equal(hash, "1d914db76fc073fd5546d57f4f18a84cfe6198d2528b1613b3ea711cf7e0534e");
+  assert.deepEqual(readFileSync("src/app/icon.png"), playIcon);
+  assert.equal(manifest().icons?.find((icon) => icon.sizes === "512x512")?.src, "/app-512.png?v=" + hash.slice(0, 8));
 });
 
 test("The Store favicon includes complete square images for small and large tabs", () => {

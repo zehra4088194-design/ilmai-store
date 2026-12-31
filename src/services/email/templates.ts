@@ -22,7 +22,7 @@ function emailShell(bodyHtml: string): string {
                 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
                   <tr>
                     <td width="48" style="vertical-align:middle;">
-                      <img alt="" src="${escapeHtml(siteConfig.url.replace(/\/$/, ""))}/app-192.png?v=violet-1" width="36" height="36" style="display:block;border-radius:9px;">
+                      <img alt="" src="${escapeHtml(siteConfig.url.replace(/\/$/, ""))}/app-192.png?v=1d914db7" width="36" height="36" style="display:block;border-radius:9px;">
                     </td>
                     <td style="font-family:Arial,Helvetica,sans-serif;font-weight:800;font-style:italic;font-size:20px;color:#fff;">
                       ilmAI <span style="color:#c4b5fd;">Store</span>

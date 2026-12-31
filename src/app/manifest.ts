@@ -12,7 +12,7 @@ export default function manifest(): MetadataRoute.Manifest {
     background_color: "#f7f8fa",
     theme_color: "#ffffff",
     icons: [192, 512].map((size) => ({
-      src: "/app-" + size + ".png?v=violet-1",
+      src: "/app-" + size + ".png?v=1d914db7",
       sizes: size + "x" + size,
       type: "image/png",
     })),

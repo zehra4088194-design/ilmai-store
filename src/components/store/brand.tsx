@@ -2,7 +2,7 @@ import Image from "next/image";
 import Link from "next/link";
 
 export function StoreMark({ size = 36 }: { size?: number }) {
-  return <Image src="/ilmai-mark.svg" width={size} height={Math.round(size * 290 / 436)} alt="" unoptimized aria-hidden="true" />;
+  return <Image src="/app-512.png?v=1d914db7" width={size} height={size} className="rounded-[22%]" alt="" unoptimized aria-hidden="true" />;
 }
 
 export function StoreBrand({ compact = false }: { compact?: boolean }) {
@@ -15,5 +15,5 @@ export function StoreBrand({ compact = false }: { compact?: boolean }) {
 }
 
 export function DashboardMark() {
-  return <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-white"><StoreMark size={28} /></span>;
+  return <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-white"><StoreMark size={36} /></span>;
 }

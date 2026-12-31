@@ -29,7 +29,7 @@ export default async function HomePage() {
         '@type': 'WebSite',
         '@id': `${siteUrl}/#website`,
         name: 'ilmAI Store',
-        image: siteUrl + '/app-512.png?v=violet-1',
+        image: siteUrl + '/app-512.png?v=1d914db7',
         url: siteUrl,
         description: 'The official store of the IlmAI education platform.',
         publisher: { '@id': `${siteUrl}/#organization` },
