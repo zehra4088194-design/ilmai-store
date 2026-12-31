@@ -1,5 +1,6 @@
 "use client";
 
+import { StoreBrand } from "@/components/store/brand";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
@@ -65,7 +66,7 @@ export function ShopkeeperPortal({ account, email }: { account: Account | null; 
   const active = account?.status === "active";
   return <main className="min-h-screen bg-[#F1F5F9] text-[#0B1D3A]">
     <header className="border-b bg-white"><div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-4 sm:px-6">
-      <Link href="https://ilmai.store" className="flex items-center gap-2 font-black"><span className="text-xl">IlmAI</span><span className="rounded-md bg-[#0F766E] px-2 py-1 text-[10px] uppercase text-white">.store</span></Link>
+      <StoreBrand compact />
       <div className="text-right"><p className="text-xs font-bold text-[#64748B]">{account?.jazzcashNumber ?? "Shopkeeper QR portal"}</p><p className="mt-0.5 max-w-48 truncate text-xs font-semibold">{email}</p></div>
     </div></header>
     <div className="mx-auto max-w-6xl px-4 py-7 sm:px-6 sm:py-10">

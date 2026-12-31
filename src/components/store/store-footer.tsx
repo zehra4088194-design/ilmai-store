@@ -1,5 +1,6 @@
 "use client";
 
+import { StoreBrand } from "@/components/store/brand";
 import { collectionUrl } from "@/lib/collections";
 import type { Category } from "@/types/domain";
 import Link from "next/link";
@@ -82,10 +83,7 @@ export function StoreFooter({ categories = [] }: { categories?: Category[] }) {
     <footer className="mt-20 bg-[var(--chrome)] text-white">
       <div className="store-container grid gap-12 py-16 sm:grid-cols-2 lg:grid-cols-4">
         <div>
-          <Link href="/" className="flex items-center gap-2">
-            <span className="text-lg font-black text-white">IlmAI</span>
-            <span className="rounded-md bg-[var(--brand-primary)] px-1.5 py-0.5 text-[10px] font-black uppercase text-white">.store</span>
-          </Link>
+          <StoreBrand compact />
           <p className="mt-5 max-w-xs text-sm leading-6 text-[var(--chrome-muted)]">
             Official store of the <a href={siteConfig.ilmaiStudyUrl} className="font-semibold text-white hover:text-[var(--brand-primary)]">IlmAI education platform</a>.
             {PHYSICAL_GOODS_ENABLED

@@ -1,5 +1,5 @@
 import { StoreHeader } from "@/components/store/store-header";
-import { ShoppingBag } from "lucide-react";
+import { StoreMark } from "@/components/store/brand";
 import Link from "next/link";
 
 export default function InstallPage() {
@@ -7,10 +7,7 @@ export default function InstallPage() {
     <main className="store-shell min-h-screen">
       <StoreHeader />
       <section className="mx-auto max-w-xl px-6 pb-32 pt-10 sm:pt-20">
-        <ShoppingBag
-          className="mb-6 rounded-2xl bg-blue-600 p-3 text-white"
-          size={60}
-        />
+        <div className="mb-6"><StoreMark size={64} /></div>
         <h1 className="text-4xl font-bold tracking-tight">
           IlmAI Store on your phone
         </h1>
