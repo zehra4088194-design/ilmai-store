@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { savePrintSetting } from "@/services/GelatoDesign";
 import { loadCatalog } from "@/lib/gelato-catalog";
 import { AuthenticationError, AuthorizationError } from "@/lib/errors";
 import { requireAdmin } from "@/lib/auth/admin";
@@ -39,7 +40,8 @@ export async function POST(req: Request) {
       );
     } else {
       const id = z.string().uuid().parse(form.get("id"));
-      if (action === "cover") await replacePreview(id, form.get("preview") as File);
+      if (action === "customize") await savePrintSetting(id, form, admin.userId);
+      else if (action === "cover") await replacePreview(id, form.get("preview") as File);
       else if (action === "publish" || action === "hide") {
         const { error } = await db()
           .from("gelato_products")

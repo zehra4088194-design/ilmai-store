@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { maxDesignBytes } from "@/lib/gelato-design";
 import { recipient, PrintError, breakdown } from "@/lib/gelato";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { getClientAddress, rateLimiter } from "@/lib/rate-limit";
@@ -26,7 +27,15 @@ export async function POST(req: Request) {
         .allowed
     )
       throw new PrintError("Please wait a minute.");
-    const body = await req.json(),
+    // Only custom pay requests carry a file. Bound the body before parsing
+    // multipart and keep normal quote / payment / refresh JSON compatible.
+    const multipart = req.headers.get("content-type")?.startsWith("multipart/form-data");
+    const length = Number(req.headers.get("content-length"));
+    const limit = multipart ? maxDesignBytes + 16384 : 16384;
+    if (length > limit || (multipart && (!Number.isSafeInteger(length) || length < 1)))
+      throw new PrintError("Use a smaller design. Maximum print file is 16 MB.");
+    const form = multipart ? await req.formData() : null;
+    const body = form ? { action: "pay", id: form.get("id"), turnstileToken: form.get("turnstileToken") } : await req.json(),
       id = z.string().uuid().parse(body.id);
     if (body.action === "refresh") {
       await refresh(await getOrder(id, user.id));
@@ -41,15 +50,19 @@ export async function POST(req: Request) {
       const result = await estimate(user.id, id, {
         ...address.data,
         email: user.email,
-      });
+      }, body.designVersion);
       return Response.json({ id: result.id, ...breakdown(result.costs) });
     }
     if (body.action === "pay") {
       if (environment() !== "production") await requireAdmin();
+      const file = form?.get("artwork");
+      if (form && (!(file instanceof File) || form.get("action") !== "pay" ||
+          !(await rateLimiter.check("print-upload:" + user.id, 5, 600)).allowed))
+        throw new PrintError("Check your design or wait before uploading again.");
       if (!(await verifyTurnstile(body.turnstileToken, "checkout")))
         throw new PrintError("Verification failed. Please retry.");
       return Response.json({
-        url: await checkout(await getOrder(id, user.id)),
+        url: await checkout(await getOrder(id, user.id), file instanceof File ? file : undefined),
       });
     }
     throw new PrintError("Unknown action.");

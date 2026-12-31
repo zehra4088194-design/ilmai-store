@@ -1,6 +1,7 @@
 import { createSupabaseAdminClient as db } from "@/lib/supabase/server-admin";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { StoreHeader } from "@/components/store/store-header";
+import { getPrintSettings } from "@/services/GelatoDesign";
 import { StorageService } from "@/services/StorageService";
 import { environment, ready } from "@/services/GelatoService";
 import Shop from "./Shop";
@@ -30,9 +31,12 @@ export default async function Page({
     .select("*")
     .eq("published", true)
     .order("created_at", { ascending: false });
+  const settings = await getPrintSettings((data ?? []).map(p => p.id), true)
+    .catch(() => null);
   const products = await Promise.all(
     (data ?? []).filter(p=>!p.stock_hidden).map(async (p) => ({
       id:p.id, title:p.title, soldOut:!!p.stock_out,
+      design: settings?.get(p.id),
       preview: await StorageService.getProductMediaUrl(p.preview),
     })),
   );
@@ -61,6 +65,7 @@ export default async function Page({
           state: o.state,
           tracking: o.tracking,
           total: o.quote.total,
+          customization: o.quote.customization,
           title: (o.gelato_products as unknown as { title: string }).title,
           env: o.environment,
         }))}

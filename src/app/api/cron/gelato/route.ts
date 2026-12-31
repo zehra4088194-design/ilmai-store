@@ -1,4 +1,6 @@
 import { createSupabaseAdminClient as db } from "@/lib/supabase/server-admin";
+import { artworkKey } from "@/services/GelatoDesign";
+import { StorageService } from "@/services/StorageService";
 import { refresh, environment } from "@/services/GelatoService";
 export const maxDuration = 120;
 export async function GET(req: Request) {
@@ -7,13 +9,27 @@ export async function GET(req: Request) {
     return new Response(null, { status: 401 });
   const client = db();
   const cutoff = new Date(Date.now() - 86400000).toISOString();
+  // Only initializing quotes may have an abandoned upload. Clean these
+  // first so a storage outage cannot orphan customer photos without a retry.
+  const stale = await client.from("gelato_orders").select("id,quote")
+    .eq("state", "initializing").lt("created_at", cutoff).limit(40);
+  if (stale.error) return new Response(null, { status: 500 });
+  let failures = 0;
+  for (const order of stale.data ?? []) {
+    try {
+      if (order.quote?.design) await StorageService.delete(artworkKey(order.id));
+      const result = await client.from("gelato_orders").delete().eq("id", order.id).eq("state","initializing");
+      if (result.error) failures++;
+    } catch {
+      failures++;
+    }
+  }
   const expired = await client
     .from("gelato_orders")
     .delete()
-    .in("state", ["quoted", "initializing"])
+    .eq("state", "quoted")
     .lt("created_at", cutoff);
   if (expired.error) return new Response(null, { status: 500 });
-  let failures = 0;
   for (const state of ["payment_pending", "submitted"]) {
     let query = client
       .from("gelato_orders")

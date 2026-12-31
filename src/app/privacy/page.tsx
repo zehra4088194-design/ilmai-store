@@ -26,6 +26,7 @@ export default function PrivacyPolicyPage() {
           <ul>
             <li><strong>Account information</strong> — email address and password (handled by Supabase Auth) when you sign up or sign in.</li>
             <li><strong>Order information</strong> — the products you buy, your email, a phone number, and for physical orders your shipping address (name, address, city, phone), so we can deliver your order and contact you about it.</li>
+            <li><strong>Personalized prints</strong> — your photo and name stay in your browser during editing. When you start card checkout, the finished design is stored privately for order review and printing.</li>
             <li><strong>Payment information</strong> — for cash on delivery, we record your order amount, payment status and collection reference. We retain payment records for earlier prepaid orders.</li>
             <li><strong>Usage information</strong> — basic interactions like product page views and cart activity, used only in aggregate to understand what&apos;s useful on the store (e.g. for sellers to see how their own listings are doing).</li>
           </ul>
@@ -44,6 +45,7 @@ export default function PrivacyPolicyPage() {
           <ul>
             <li><strong>Supabase</strong> — hosts our database and handles authentication.</li>
             <li><strong>Delivery partners</strong> — couriers and direct suppliers receive the contact, delivery and parcel information needed to deliver your order and collect cash.</li>
+            <li><strong>Gelato</strong> — receives your delivery details to calculate shipping and the finished custom design after payment and store approval for printing.</li>
             <li><strong>Backblaze (B2)</strong> — stores product images and digital files; digital files are only ever reachable through a private, ownership-checked, time-limited link.</li>
             <li><strong>Resend</strong> — sends transactional emails (order confirmations, etc.).</li>
           </ul>
