@@ -1,5 +1,6 @@
 "use client";
 
+import { StoreBrand } from "@/components/store/brand";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -9,7 +10,6 @@ import {
   LogOut,
   Menu,
   Search,
-  ShoppingBag,
   UserRound,
   X,
 } from "lucide-react";
@@ -92,16 +92,7 @@ export function StoreHeader({ initialSearch = "", categories = [] }: Props) {
     <>
       <header className="boutique-header">
         <div className="store-container boutique-row">
-          <Link
-            href="/"
-            className="boutique-logo"
-            aria-label="IlmAI Store home"
-          >
-            <span>
-              <ShoppingBag size={21} strokeWidth={2} />
-            </span>
-            IlmAI <b>Store</b>
-          </Link>
+          <StoreBrand />
           <nav className="wide-links" aria-label="Shop">
             <Link href="/store">Shop</Link>
             <Link href="/store/ilm-ai-notes">Study notes</Link>

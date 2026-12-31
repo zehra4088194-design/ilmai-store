@@ -1,4 +1,5 @@
 "use client";
+import { StoreBrand } from "@/components/store/brand";
 import { useCallback, useState, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
@@ -178,6 +179,7 @@ export default function Shop({
     );
   return (
     <main className="mx-auto max-w-6xl space-y-7 px-4 py-8 text-slate-900 md:px-8">
+      <StoreBrand />
       <section className="grid items-end gap-6 rounded-[2rem] bg-slate-950 p-7 text-white md:grid-cols-[1.5fr_1fr] md:p-10">
         <div>
           <Link

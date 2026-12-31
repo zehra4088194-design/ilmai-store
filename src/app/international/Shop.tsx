@@ -1,4 +1,5 @@
 "use client";
+import { StoreBrand } from "@/components/store/brand";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useEffect, useRef, useCallback } from "react";
@@ -88,9 +89,7 @@ export default function Shop({
   }, [returned, orders, run]);
   return (
     <main className="mx-auto max-w-6xl space-y-7 px-5 py-10">
-      <p className="text-sm font-bold uppercase tracking-widest text-teal-800">
-        IlmAI · International
-      </p>
+      <StoreBrand />
       <nav className="flex flex-wrap gap-2 text-sm font-semibold"><span className="rounded-full bg-slate-900 px-5 py-3 text-white">Custom prints</span><Link href="/international/cj" className="rounded-full border bg-white px-5 py-3 text-teal-800">Shop global products →</Link></nav>
       <h1 className="text-4xl font-bold">Prints made to order</h1>
       <p>

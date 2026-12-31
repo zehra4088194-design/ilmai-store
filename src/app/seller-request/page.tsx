@@ -1,3 +1,4 @@
+import { StoreBrand } from "@/components/store/brand";
 import {expired} from "@/lib/seller-plan";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -20,7 +21,7 @@ export default async function RequestStatus() {
         : ["Seller access required", "This account has no seller application."];
   return <main className="mx-auto max-w-lg px-5 py-20">
     <section className="rounded-3xl border bg-white p-8 shadow-sm">
-      <p className="text-xs font-bold uppercase tracking-widest text-teal-700">IlmAI Store · Seller Hub</p>
+      <StoreBrand compact />
       <h1 className="my-4 text-3xl font-bold">{title}</h1>
       <p className="mb-6 leading-7 text-slate-600">{message}</p>
       <Link className="font-semibold text-teal-800" href="/store">Continue shopping →</Link>

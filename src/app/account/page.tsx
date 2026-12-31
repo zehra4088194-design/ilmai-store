@@ -1,3 +1,4 @@
+import { StoreBrand } from "@/components/store/brand";
 import {logger} from "@/lib/logger";
 import { SellerService } from "@/services/SellerService";
 import Link from "next/link";
@@ -67,9 +68,10 @@ export default async function AccountPage() {
   return (
     <main className="min-h-screen bg-[#F1F5F9] px-5 py-14 text-[#0B1D3A]">
       <div className="mx-auto max-w-4xl">
-        <Link href="/store" className="text-sm font-bold text-[#0F766E]">
-          ← Back to store
-        </Link>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <StoreBrand />
+          <Link href="/store" className="text-sm font-semibold text-[#5832da]">Back to store</Link>
+        </div>
         <div className="mt-6 flex flex-wrap items-end justify-between gap-4">
           <div>
             <p className="text-xs font-bold uppercase tracking-[.2em] text-[#0F766E]">My account</p>

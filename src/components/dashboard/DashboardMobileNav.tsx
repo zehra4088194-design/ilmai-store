@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { DashboardMark } from "@/components/store/brand";
 import Link from "next/link";
 import { Menu, X } from "lucide-react";
 
@@ -13,7 +14,7 @@ type NavItem = readonly [string, string];
  * — every nav destination other than whatever page you were already on was
  * simply unreachable on a phone. This is the mobile fallback.
  */
-export function DashboardMobileNav({ brandLabel, brandBadge, navigation }: { brandLabel: string; brandBadge: string; navigation: readonly NavItem[] }) {
+export function DashboardMobileNav({ brandLabel, navigation }: { brandLabel: string; navigation: readonly NavItem[] }) {
   const [open, setOpen] = useState(false);
 
   return (
@@ -32,7 +33,7 @@ export function DashboardMobileNav({ brandLabel, brandBadge, navigation }: { bra
           <div className="absolute inset-y-0 left-0 flex w-72 max-w-[85vw] flex-col bg-[#0B1D3A] p-6 text-white shadow-2xl">
             <div className="flex items-center justify-between">
               <Link href="/" className="flex items-center gap-3 text-lg font-bold" onClick={() => setOpen(false)}>
-                <span className="grid h-9 w-9 place-items-center rounded-xl bg-[#0F766E] text-white">{brandBadge}</span> {brandLabel}
+                <DashboardMark /> {brandLabel}
               </Link>
               <button type="button" onClick={() => setOpen(false)} aria-label="Close menu" className="rounded-lg p-2 hover:bg-white/10">
                 <X size={20} />
