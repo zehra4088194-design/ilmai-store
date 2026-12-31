@@ -1,6 +1,5 @@
 import "server-only";
-import {initializeCard,checkCard} from "./InternationalCards"
-import { z } from "zod";
+import {initializeCard,checkCard} from "./InternationalCards";
 import { createSupabaseAdminClient as db } from "@/lib/supabase/server-admin";
 import { getPlatformSettings } from "@/lib/platform-settings/server";
 import {
@@ -55,21 +54,6 @@ async function gelato(path: string, body?: unknown) {
 }
 export async function readGelatoStock(products:string[]) {
   return gelato("stock/region-availability",{products});
-}
-export async function catalogs() {
-  return z
-    .array(z.object({ catalogUid: uid, title: z.string() }))
-    .parse(await gelato("catalogs"));
-}
-export async function variants(catalog: string, offset: number) {
-  return z
-    .object({ products: z.array(z.object({ productUid: uid })) })
-    .parse(
-      await gelato(
-        "catalogs/" + encodeURIComponent(catalog) + "/products:search",
-        { limit: 30, offset },
-      ),
-    ).products;
 }
 async function validate(file: File, allowPdf: boolean) {
   if (

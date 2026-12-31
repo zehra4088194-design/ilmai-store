@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import CatalogPicker from "./CatalogPicker";
 import Link from "next/link";
 import type { Product, PrintOrder } from "@/lib/gelato";
 const btn =
@@ -11,6 +12,7 @@ export default function Panel({
   products,
   orders,
   env,
+  catalogKey,
   configured,
   missing,
   tab,
@@ -19,6 +21,7 @@ export default function Panel({
   products: Omit<Product, "artwork">[];
   orders: (PrintOrder & { gelato_products: { title: string; uid: string } })[];
   env: string;
+  catalogKey: boolean;
   configured: boolean;
   missing: boolean;
   tab: string;
@@ -27,16 +30,13 @@ export default function Panel({
   const router = useRouter();
   const [busy, setBusy] = useState(false),
     [notice, setNotice] = useState(""),
-    [list, setList] = useState<{ catalogUid: string; title: string }[]>([]),
-    [catalog, setCatalog] = useState(""),
-    [offset, setOffset] = useState(0),
-    [variants, setVariants] = useState<{ productUid: string }[]>([]),
+    [title, setTitle] = useState(""),
+    [suggested, setSuggested] = useState(""),
     [variant, setVariant] = useState("");
   async function run(
     action: string,
     id = "",
     form = new FormData(),
-    start = 0,
   ) {
     if (busy) return;
     if (
@@ -58,8 +58,6 @@ export default function Panel({
     try {
       form.set("action", action);
       form.set("id", id);
-      form.set("catalog", catalog);
-      form.set("offset", String(start));
       const r = await fetch("/api/admin/gelato", {
         method: "POST",
         headers: { "x-store-action": "gelato" },
@@ -67,20 +65,13 @@ export default function Panel({
       });
       const d = await r.json();
       if (!r.ok) throw Error(d.error);
-      if (d.catalogs) setList(d.catalogs);
-      else if (d.variants) {
-        setVariants(d.variants);
-        setOffset(start);
+      setNotice(action === "draft" ? "Draft saved. Review before publishing." : "Updated.");
+      if (action === "draft") {
         setVariant("");
-        if (!d.variants.length) setNotice("No more variants.");
-      } else {
-        setNotice(
-          action === "draft"
-            ? "Draft saved. Review before publishing."
-            : "Updated.",
-        );
-        router.refresh();
+        setSuggested("");
+        setTitle("");
       }
+      router.refresh();
     } catch (e) {
       setNotice(e instanceof Error ? e.message : "Action failed.");
     } finally {
@@ -93,9 +84,10 @@ export default function Panel({
         View international shop ↗
       </Link>
       <h1 className="text-3xl font-bold">Gelato</h1>
-      <p>
-        Payment mode · {env}{" "}
-        {configured ? "" : " · Check Gelato and Safepay keys"}
+      <p>Card payments · {env}{!configured && " · Checkout configuration incomplete"}</p>
+      <p className="text-sm text-slate-600">
+        You can browse and save drafts independently of card payments.
+        Gelato supplies print options. Add your own artwork and cover before publishing.
       </p>
       {missing && (
         <p role="alert">Cannot load store data. Check the Gelato migration.</p>
@@ -110,69 +102,15 @@ export default function Panel({
       )}
       <section className={box}>
         <h2 className="text-xl font-bold">Create a print product</h2>
-        <button className={btn} disabled={busy} onClick={() => run("catalogs")}>
-          Load Gelato catalog
-        </button>
-        {list.length > 0 && (
-          <>
-            <select
-              aria-label="Catalog"
-              className={input}
-              value={catalog}
-              disabled={busy}
-              onChange={(e) => {
-                setCatalog(e.target.value);
-                setVariant("");
-                setVariants([]);
-                setOffset(0);
-              }}
-            >
-              <option value="">Choose a catalog</option>
-              {list.map((c) => (
-                <option key={c.catalogUid} value={c.catalogUid}>
-                  {c.title}
-                </option>
-              ))}
-            </select>
-            <div className="flex gap-2">
-              <button
-                className={btn}
-                disabled={busy || !catalog}
-                onClick={() => run("variants")}
-              >
-                Browse variants
-              </button>
-              {offset > 0 && (
-                <button
-                  disabled={busy}
-                  onClick={() => run("variants", "", undefined, offset - 30)}
-                >
-                  Previous
-                </button>
-              )}
-              {variants.length === 30 && (
-                <button
-                  disabled={busy}
-                  onClick={() => run("variants", "", undefined, offset + 30)}
-                >
-                  Next 30
-                </button>
-              )}
-            </div>
-            {variants.length > 0 && (
-              <select
-                aria-label="Product variant"
-                className={input}
-                value={variant}
-                onChange={(e) => setVariant(e.target.value)}
-              >
-                <option value="">Select a variant</option>
-                {variants.map((v) => (
-                  <option key={v.productUid}>{v.productUid}</option>
-                ))}
-              </select>
-            )}
-          </>
+        {catalogKey ? (
+          <CatalogPicker disabled={busy} selected={variant} choose={(id, suggestion) => {
+            setVariant(id);
+            if (!title.trim() || title === suggested) setTitle(suggestion);
+            setSuggested(suggestion);
+            setNotice("");
+          }} />
+        ) : (
+          <p role="alert">Set GELATO_API_KEY on the web service in Coolify and redeploy.</p>
         )}
         <form
           className="grid gap-4 sm:grid-cols-2"
@@ -182,18 +120,24 @@ export default function Panel({
           }}
         >
           <label className="sm:col-span-2">
-            Gelato product UID
+            Gelato product UID · select above or paste manually
             <input
               required
               className={input}
               name="uid"
               value={variant}
-              onChange={(e) => setVariant(e.target.value)}
+              disabled={busy}
+              onChange={(e) => {
+                setVariant(e.target.value);
+                if (title === suggested) setTitle("");
+                setSuggested("");
+              }}
             />
           </label>
           <label>
             Store title including size and color
-            <input required className={input} name="title" maxLength={120} />
+            <input required className={input} name="title" minLength={2} maxLength={120}
+              value={title} disabled={busy} onChange={(e) => setTitle(e.target.value)} />
           </label>
           <label>
             Markup per product (USD before fees and taxes)
@@ -211,6 +155,7 @@ export default function Panel({
             <input
               className={input}
               type="file"
+              key={"art:" + variant}
               name="art"
               required
               accept=".png,.jpg,.jpeg,.pdf"
@@ -221,12 +166,13 @@ export default function Panel({
             <input
               className={input}
               type="file"
+              key={"preview:" + variant}
               name="preview"
               required
               accept=".png,.jpg,.jpeg"
             />
           </label>
-          <button className={btn} disabled={busy || missing}>
+          <button className={btn} disabled={busy || missing || !catalogKey}>
             Save draft
           </button>
         </form>

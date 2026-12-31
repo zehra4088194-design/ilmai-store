@@ -1,10 +1,10 @@
 import { z } from "zod";
+import { loadCatalog } from "@/lib/gelato-catalog";
+import { AuthenticationError, AuthorizationError } from "@/lib/errors";
 import { requireAdmin } from "@/lib/auth/admin";
 import { createSupabaseAdminClient as db } from "@/lib/supabase/server-admin";
 import { uid, PrintError } from "@/lib/gelato";
 import {
-  catalogs,
-  variants,
   addProduct,
   replacePreview,
   decide,
@@ -20,19 +20,17 @@ export async function POST(req: Request) {
       throw new PrintError("Upload too large.");
     const form = await req.formData(),
       action = form.get("action");
-    if (action === "catalogs")
-      return Response.json({ catalogs: await catalogs() });
-    if (action === "variants")
-      return Response.json({
-        variants: await variants(
-          uid.parse(form.get("catalog")),
-          z.coerce.number().int().min(0).max(1000000).parse(form.get("offset")),
-        ),
-      });
+    if (action === "catalogs" || action === "variants") {
+      const query = action === "variants" ? {
+        catalog: uid.parse(form.get("catalog")),
+        offset: z.coerce.number().int().min(0).max(1000000).parse(form.get("offset")),
+      } : undefined;
+      return Response.json(await loadCatalog(process.env.GELATO_API_KEY, query));
+    }
     if (action === "draft") {
       await addProduct(
         z.string().trim().min(2).max(120).parse(form.get("title")),
-        uid.parse(form.get("uid")),
+        uid.parse(String(form.get("uid") ?? "").trim()),
         Math.round(
           z.coerce.number().min(0).max(10000).parse(form.get("markup")) * 100,
         ),
@@ -57,6 +55,10 @@ export async function POST(req: Request) {
     }
     return Response.json({ ok: true });
   } catch (e) {
+    if (e instanceof AuthenticationError || e instanceof AuthorizationError)
+      return Response.json({ error: "Sign in again with an administrator account." }, { status: e.statusCode });
+    if (e instanceof z.ZodError)
+      return Response.json({ error: "Check the selected ID and form fields." }, { status: 400 });
     return Response.json(
       {
         error:

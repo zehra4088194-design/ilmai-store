@@ -50,6 +50,7 @@ export default async function Page({
       tab={tab}
       page={page}
       env={environment()}
+      catalogKey={Boolean(process.env.GELATO_API_KEY?.trim())}
       configured={ready()}
       missing={!!products.error || !!orders.error}
     />
