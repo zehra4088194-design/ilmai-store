@@ -16,11 +16,15 @@ export function CartBadge() {
 
   useEffect(() => {
     let cancelled = false;
-    fetch("/api/cart")
+    let receivedUpdate = false;
+    fetch("/api/cart", { cache: "no-store" })
       .then((res) => (res.ok ? res.json() : null))
-      .then((cart: Cart | null) => { if (!cancelled) setCount(countOf(cart)); })
+      .then((cart: Cart | null) => { if (!cancelled && !receivedUpdate) setCount(countOf(cart)); })
       .catch(() => {});
-    const unsubscribe = onCartUpdate((cart) => setCount(countOf(cart)));
+    const unsubscribe = onCartUpdate((cart) => {
+      receivedUpdate = true;
+      setCount(countOf(cart));
+    });
     return () => { cancelled = true; unsubscribe(); };
   }, []);
 
