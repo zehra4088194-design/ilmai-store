@@ -24,7 +24,7 @@ export function StudyBasketBar() {
       setLoadError(null);
     });
 
-    fetch("/api/cart")
+    fetch("/api/cart", { cache: "no-store" })
       .then(async (response) => {
         const data = await response.json() as Cart | { error?: string };
         if (!response.ok) throw new Error(("error" in data && data.error) || "Your study basket could not be loaded.");
@@ -117,7 +117,7 @@ export function StudyBasketBar() {
               <span className="text-lg font-black text-[var(--foreground)]">{formatMoney({ amountMinor: discountedSubtotalMinor, currency })}</span>
             </div>
             <p className="mt-1 text-right text-[10px] text-[var(--muted)]">Delivery, if needed, is calculated at checkout.</p>
-            <Link href="/cart" className="gold-btn mt-4 min-h-11 w-full text-sm">
+            <Link href="/cart" prefetch={false} className="gold-btn mt-4 min-h-11 w-full text-sm">
               View basket <ArrowRight size={15} />
             </Link>
           </div>
