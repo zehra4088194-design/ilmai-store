@@ -14,8 +14,14 @@ import { getClientAddress, rateLimiter } from "@/lib/rate-limit";
  */
 export async function GET() {
   try {
-    const cart = await CartService.getOrCreateCart();
-    return NextResponse.json(cart);
+    // GET is called in parallel by the header and floating basket. Creating a
+    // guest session here can race with another GET or the first POST and
+    // overwrite the cookie for the cart that actually contains the item.
+    // Only mutations should create a session or cart.
+    const cart = await CartService.getCurrentCart();
+    return NextResponse.json(cart ?? {
+      id: "empty", items: [], subtotal: { amountMinor: 0, currency: "PKR" },
+    }, { headers: { "Cache-Control": "private, no-store" } });
   } catch (err) {
     if (isAppError(err)) return NextResponse.json({ error: err.publicMessage }, { status: err.statusCode });
     logger.error("GET /api/cart failed", { error: String(err) });
