@@ -30,8 +30,8 @@ export function DashboardMobileNav({ brandLabel, navigation }: { brandLabel: str
       {open && (
         <div className="fixed inset-0 z-50 lg:hidden">
           <div className="absolute inset-0 bg-black/40" onClick={() => setOpen(false)} />
-          <div className="absolute inset-y-0 left-0 flex w-72 max-w-[85vw] flex-col bg-[#0B1D3A] p-6 text-white shadow-2xl">
-            <div className="flex items-center justify-between">
+          <div className="absolute left-0 top-0 flex h-dvh w-72 max-w-[85vw] flex-col overflow-hidden bg-[#0B1D3A] p-6 text-white shadow-2xl">
+            <div className="flex shrink-0 items-center justify-between">
               <Link href="/" className="flex items-center gap-3 text-lg font-bold" onClick={() => setOpen(false)}>
                 <DashboardMark /> {brandLabel}
               </Link>
@@ -39,9 +39,9 @@ export function DashboardMobileNav({ brandLabel, navigation }: { brandLabel: str
                 <X size={20} />
               </button>
             </div>
-            <nav className="mt-10 grid gap-2 text-sm">
+            <nav aria-label={`${brandLabel} navigation`} tabIndex={0} className="mt-6 flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto overflow-x-hidden overscroll-contain pb-4 pr-2 text-sm [scrollbar-gutter:stable] [scrollbar-width:thin]">
               {navigation.map(([label, href]) => (
-                <Link key={href} href={href} onClick={() => setOpen(false)} className="rounded-xl px-4 py-3 hover:bg-white/10">
+                <Link key={href} href={href} onClick={() => setOpen(false)} className="shrink-0 rounded-xl px-4 py-3 hover:bg-white/10">
                   {label}
                 </Link>
               ))}
